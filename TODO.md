@@ -5,6 +5,13 @@ roadmap. The former `plan.md` (the pre-roadmap working ledger) and `GAPS.md` (th
 trail) are folded into this file and removed; their full text lives in git history, and everything
 in them that is still live appears below. There is no separate gaps file.
 
+## Release 329 (Terraria 1.4.6.2): the current objective
+
+This repository's target moved: the operator wants clients on 1.4.6.2, which is release 329, not the
+326 this tree speaks. `docs/upgrade-1.4.6.2.md` holds the measured difference and the work packages,
+with a citation into the decompiled 1.4.6.2 server for each claim. Work it before the v0.0.1 items
+below, since a client that cannot connect cannot exercise any of them.
+
 ## What v0.0.1 means
 
 A fully working, stable, production-usable, vanilla-identical replacement for the Terraria 1.4.5.8
