@@ -128,6 +128,12 @@ pub struct Player {
     /// The password exchange happens while the connection is still in `Greeting`, so without this
     /// a client could skip the version check by sending only a password.
     pub greeted: bool,
+    /// The release the client announced in its hello, as a number: `Terraria329` is 329.
+    ///
+    /// Zero until the hello arrives. Read only to decide whether a packet that did not exist in an
+    /// older release may be sent, which is what keeps ids 163-165 away from a 1.4.5.8 client that
+    /// would meet an id it has no case for. See `docs/upgrade-1.4.6.2.md`.
+    pub release: u32,
     /// Whether this connection has cleared the server password, if one is set.
     pub password_ok: bool,
     /// Whether this player has PvP enabled.
@@ -255,6 +261,7 @@ impl Player {
             golf_score: 0,
             inventory: std::collections::HashMap::new(),
             greeted: false,
+            release: 0,
             password_ok: false,
             pvp: false,
             spam_place: 0.0,

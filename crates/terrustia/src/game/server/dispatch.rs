@@ -322,7 +322,7 @@ impl GameServer {
                         .iter()
                         .map(|r| format!("Terraria{r}"))
                         .collect::<Vec<_>>()
-                        .join(" and "),
+                        .join(", "),
                 ),
             );
             return Ok(());
@@ -330,6 +330,14 @@ impl GameServer {
 
         if let Some(player) = self.player_mut(slot) {
             player.greeted = true;
+            player.release = hello.release().unwrap_or(0);
+        }
+
+        // Vanilla sends packet 163 the moment a connection is accepted (`Netplay.cs:256`), before
+        // the handshake. We cannot: the id is new in 1.4.6.2 and an older client has no case for
+        // it, so it waits until the client has said which release it is.
+        if hello.release().is_some_and(|release| release >= 329) {
+            self.send_server_info(slot)?;
         }
 
         // With a password set, the slot is withheld until the client proves it knows it.
@@ -349,6 +357,40 @@ impl GameServer {
         }
         // The trailing bool is new in 1.4.5; see docs/protocol-notes.md.
         let frame = packets::player_info(slot, false)?;
+        self.send(slot, frame);
+        Ok(())
+    }
+
+    /// Packet `163`, the server describing itself to a client new enough to have the id.
+    ///
+    /// Vanilla's writer is `NetMessage.cs:1772` and the fields below are the ones it writes, in its
+    /// order. `port_mapped` stays `None` until the listener can report what UPnP actually achieved;
+    /// that is work package 4 in `docs/upgrade-1.4.6.2.md`.
+    fn send_server_info(&mut self, slot: u8) -> terrustia_proto::Result<()> {
+        let host = std::env::var("HOSTNAME").unwrap_or_else(|_| "localhost".to_string());
+        let online = self
+            .players
+            .iter()
+            .flatten()
+            .filter(|player| player.state == ConnState::Playing)
+            .count() as u8;
+        let frame = packets::ServerInfo {
+            // The port a client can actually reach: the bound one when the listener has reported
+            // it, which is the only way to know when the configuration asked for port 0.
+            port: i32::from(
+                self.bound
+                    .map_or_else(|| self.config.listen.port(), |addr| addr.port()),
+            ),
+            world_name: &self.world.name,
+            host_name: &host,
+            world_width: self.world.width() as u16,
+            has_crimson: self.world.crimson,
+            game_mode: i32::from(self.world.game_mode),
+            max_players: self.config.max_players as u8,
+            players_online: online,
+            port_mapped: None,
+        }
+        .encode()?;
         self.send(slot, frame);
         Ok(())
     }

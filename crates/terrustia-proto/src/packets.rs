@@ -36,6 +36,15 @@ impl Hello {
             .iter()
             .any(|release| self.version == format!("Terraria{release}"))
     }
+
+    /// The release the announced string names: `Terraria329` is 329.
+    ///
+    /// `None` for anything that is not a release string at all. Used to decide whether a packet
+    /// that only exists in a newer release may be sent, which is why it parses rather than matching
+    /// the exact strings [`Self::is_supported`] already accepted.
+    pub fn release(&self) -> Option<u32> {
+        self.version.strip_prefix("Terraria")?.parse().ok()
+    }
 }
 
 /// Packet `2`: disconnect with a reason the client displays.
@@ -52,6 +61,47 @@ pub fn player_info(slot: u8, check_bytes_in_client_loop: bool) -> Result<Vec<u8>
     let mut w = PacketWriter::new(id::PLAYER_INFO);
     w.u8(slot).bool(check_bytes_in_client_loop);
     w.finish()
+}
+
+/// Packet `163`: what the server is, so the client can show it before a world arrives.
+///
+/// Vanilla sends this the moment a connection is accepted (`Netplay.cs:256`) and the writer is
+/// `NetMessage.cs:1772`. Added in 1.4.6.2, so it may only be sent to a client that announced 329;
+/// a 326 client would meet an id its `MessageBuffer` has no case for. The trailing pair is present
+/// only when the port was mapped through UPnP, which is the same `bool` the client tests before
+/// reading them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerInfo<'a> {
+    pub port: i32,
+    pub world_name: &'a str,
+    pub host_name: &'a str,
+    pub world_width: u16,
+    pub has_crimson: bool,
+    pub game_mode: i32,
+    pub max_players: u8,
+    pub players_online: u8,
+    pub port_mapped: Option<(&'a str, i32)>,
+}
+
+impl ServerInfo<'_> {
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        let mut w = PacketWriter::new(id::SERVER_INFO);
+        w.i32(self.port)
+            .string(self.world_name)
+            .string(self.host_name)
+            .u16(self.world_width)
+            .bool(self.has_crimson)
+            .i32(self.game_mode)
+            .u8(self.max_players)
+            .u8(self.players_online)
+            // The ninth field is a string the client reads and discards; vanilla writes it empty.
+            .string("")
+            .bool(self.port_mapped.is_some());
+        if let Some((address, port)) = self.port_mapped {
+            w.string(address).i32(port);
+        }
+        w.finish()
+    }
 }
 
 /// Packet `8`: the client asking for the tiles around a position.
@@ -905,6 +955,55 @@ mod tests {
         let mut w = Writer::new();
         w.string("Terraria279"); // 1.4.4.9
         assert!(!Hello::decode(w.as_slice()).unwrap().is_supported());
+    }
+
+    #[test]
+    fn server_info_carries_the_fields_1_4_6_2_added() {
+        // `NetMessage.cs:1772` in the 1.4.6.2 tree, field for field.
+        let base = ServerInfo {
+            port: 7777,
+            world_name: "Terrustia",
+            host_name: "box",
+            world_width: 4200,
+            has_crimson: true,
+            game_mode: 1,
+            max_players: 8,
+            players_online: 2,
+            port_mapped: None,
+        };
+        let frame = base.encode().unwrap();
+        assert_eq!(frame[2], id::SERVER_INFO);
+        let mut r = PacketReader::new(payload(&frame));
+        assert_eq!(r.i32().unwrap(), 7777);
+        assert_eq!(r.string().unwrap(), "Terrustia");
+        assert_eq!(r.string().unwrap(), "box");
+        assert_eq!(r.u16().unwrap(), 4200);
+        assert!(r.bool().unwrap(), "has crimson");
+        assert_eq!(r.i32().unwrap(), 1, "game mode");
+        assert_eq!(r.u8().unwrap(), 8, "max players");
+        assert_eq!(r.u8().unwrap(), 2, "players online");
+        assert_eq!(r.string().unwrap(), "", "the field the client discards");
+        assert!(!r.bool().unwrap(), "nothing was mapped");
+
+        // A mapped port appends the address pair, and the flag before it is what gates the read.
+        let mapped = ServerInfo {
+            port_mapped: Some(("203.0.113.7", 7777)),
+            ..base
+        };
+        let frame = mapped.encode().unwrap();
+        let mut r = PacketReader::new(payload(&frame));
+        assert_eq!(r.i32().unwrap(), 7777);
+        assert_eq!(r.string().unwrap(), "Terrustia");
+        assert_eq!(r.string().unwrap(), "box");
+        assert_eq!(r.u16().unwrap(), 4200);
+        assert!(r.bool().unwrap());
+        assert_eq!(r.i32().unwrap(), 1);
+        assert_eq!(r.u8().unwrap(), 8);
+        assert_eq!(r.u8().unwrap(), 2);
+        assert_eq!(r.string().unwrap(), "");
+        assert!(r.bool().unwrap(), "mapped");
+        assert_eq!(r.string().unwrap(), "203.0.113.7");
+        assert_eq!(r.i32().unwrap(), 7777);
     }
 
     #[test]

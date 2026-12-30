@@ -255,6 +255,15 @@ impl FakeClient {
     async fn join(&mut self, addr_name: &str) -> u8 {
         self.hello(id::VERSION_STRING).await;
 
+        // 1.4.6.2 answers a hello with packet 163 before the slot, which vanilla sends the moment
+        // the socket is accepted (`Netplay.cs:256`). See `docs/upgrade-1.4.6.2.md`.
+        let frame = self.recv().await;
+        assert_eq!(
+            frame.id,
+            id::SERVER_INFO,
+            "expected server info before the slot"
+        );
+
         let frame = self.recv().await;
         assert_eq!(frame.id, id::PLAYER_INFO, "expected a slot assignment");
         let mut r = PacketReader::new(&frame.payload);
@@ -316,12 +325,61 @@ async fn a_client_completes_the_handshake_and_reaches_the_world() {
     );
 }
 
+/// 1.4.6.2 added packet 163, and the client reads `maxNetPlayers` out of it, so it is not optional
+/// decoration: it has to describe this server truthfully.
+#[tokio::test]
+async fn server_info_describes_the_server_to_a_1_4_6_2_client() {
+    let addr = start_server().await;
+    let mut client = FakeClient::connect(addr).await;
+    client.hello(id::VERSION_STRING).await;
+
+    let frame = client.recv().await;
+    assert_eq!(
+        frame.id,
+        id::SERVER_INFO,
+        "expected server info before the slot"
+    );
+    let mut r = PacketReader::new(&frame.payload);
+    assert_eq!(
+        r.i32().unwrap(),
+        i32::from(addr.port()),
+        "the port a client can reach us on"
+    );
+    assert!(!r.string().unwrap().is_empty(), "the world has a name");
+    assert!(!r.string().unwrap().is_empty(), "and a host name");
+    assert!(r.u16().unwrap() > 0, "the world has a width");
+    r.bool().unwrap(); // whether the world has crimson
+    r.i32().unwrap(); // game mode
+    assert!(r.u8().unwrap() >= 1, "at least one player fits");
+    assert_eq!(r.u8().unwrap(), 0, "nobody is in the world yet");
+    assert_eq!(r.string().unwrap(), "", "the field the client discards");
+    assert!(!r.bool().unwrap(), "no test maps a port through UPnP");
+}
+
+/// The other half of the gate: a client that announced an older release must not meet an id its
+/// `MessageBuffer` has no case for. `docs/upgrade-1.4.6.2.md` records why this matters.
+#[tokio::test]
+async fn a_1_4_5_8_client_is_never_sent_the_1_4_6_2_packets() {
+    let addr = start_server().await;
+    let mut client = FakeClient::connect(addr).await;
+    client.hello("Terraria326").await;
+
+    let frame = client.recv().await;
+    assert_eq!(
+        frame.id,
+        id::PLAYER_INFO,
+        "a 326 client must be answered with the slot, not with packet 163"
+    );
+}
+
 #[tokio::test]
 async fn the_status_packet_counts_the_sections_that_follow() {
     let addr = start_server().await;
     let mut client = FakeClient::connect(addr).await;
 
     client.hello(id::VERSION_STRING).await;
+    // 1.4.6.2 answers a hello with packet 163 before the slot; see `join` above.
+    assert_eq!(client.recv().await.id, id::SERVER_INFO);
     let frame = client.recv().await;
     let slot = PacketReader::new(&frame.payload).u8().unwrap();
 

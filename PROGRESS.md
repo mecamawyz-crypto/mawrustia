@@ -95,3 +95,102 @@ Pendiente de decidir con el usuario:
 - El README del repositorio decía Terraria 1.4.6.2 y el proyecto entero dice 1.4.5.8, protocolo
   326. Resuelto: el objetivo es 1.4.6.2, o sea subir el protocolo a 329.
 - Qué significa "interfaz sencilla en CMD": menú numerado, salida en español, o las dos cosas.
+
+### 2026-12-30 (tercera entrada): el servidor ya habla 329, no solo lo sabe
+
+Se cerró el paquete de trabajo 1 de `docs/upgrade-1.4.6.2.md`: el servidor anuncia y acepta el
+release **329**, que es el de Terraria 1.4.6.2. Ya no es un plan, es código que compila y pasa tests.
+
+Qué cambió, y por qué en ese orden:
+
+- `crates/terrustia-proto/src/id.rs`: `CUR_RELEASE = 329`, `VERSION_STRING = "Terraria329"`,
+  `SUPPORTED_RELEASES = &[325, 326, 329]`, más los ids **163 `SERVER_INFO`**, **164
+  `PLAYER_PLATFORM_INFO`** y **165 `CUSTOM_SERVER_ACK`** con sus nombres en `name()`. El test que
+  avisa cuando Terraria se mueve se actualizó en vez de borrarse: la próxima subida encuentra ahí
+  las instrucciones y las tres cosas que hay que revisar (versión, paquete 7, formato de guardado).
+- `crates/terrustia-proto/src/packets.rs`: `ServerInfo::encode` escribe el paquete 163 campo a campo
+  como `NetMessage.cs:1772` (puerto, nombre del mundo, nombre del host, ancho, crimson, modo de
+  juego, máximo de jugadores, jugadores dentro, una cadena que el cliente descarta, y el par
+  dirección/puerto solo si hubo mapeo UPnP). `Hello::release()` extrae el número del saludo.
+- `crates/terrustia/src/game/server/dispatch.rs`: `send_server_info` se llama desde `on_hello` y
+  **solo** si el cliente anunció 329 o más. Vanilla lo manda al aceptar la conexión, antes del
+  saludo; aquí es imposible, porque hasta que el cliente dice qué release habla no se sabe si tiene
+  caso para el id. Un frame más tarde es la desviación más pequeña y honesta.
+- `crates/terrustia/src/net/listener.rs` + `game/server/mod.rs`: `ServerEvent::Listening` lleva la
+  dirección real del listener a la tarea de juego. Sin eso, el 163 anunciaba el puerto de la
+  configuración, que puede ser `0` cuando el kernel elige; el test lo detectó (decía 7777 con el
+  socket en 40603) y se arregló en el origen en vez de aflojar el assert.
+- 164 y 165 se dejan al catch-all del dispatch, no llevan handler. El framing lleva longitud, así
+  que un id no manejado no puede desincronizar nada: el frame se descarta entero. Un handler
+  añadiría un decodificador que nadie lee. Queda escrito así en `docs/packet-ids.tsv`.
+
+Verificación ejecutada:
+
+- `cargo test -p terrustia-proto`: 409 tests en verde, incluidos el nuevo round-trip de 163 y el
+  test de releases actualizado.
+- `cargo test -p terrustia --test handshake`: 18 en verde. El helper `join` ahora espera 163 antes
+  del slot, y hay dos tests nuevos: uno lee los campos de 163 de un socket real y comprueba que el
+  puerto es el que se alcanza de verdad; el otro afirma que un cliente `Terraria326` **no** recibe
+  163, que es la mitad del gate que evita romper clientes viejos.
+- `cargo test -p terrustia`: 2504 tests unitarios + 151 de gameplay + el resto de binarios, todos en
+  verde. Fallan solo `static_assets_and_the_unclaimed_flow_work_over_a_real_socket` y
+  `the_console_panel_command_starts_and_stops_a_real_listener` con "panel assets not built": el panel
+  web necesita `bun`, que no está instalado en este sandbox. Es del entorno, no del protocolo.
+- `cargo clippy -p terrustia-proto -p terrustia --all-targets`: limpio (el proyecto tiene
+  `warnings = "deny"`).
+
+El auditor de paquetes tenía un agujero que esta subida destapó: `MAX_ID` era un `162` escrito a
+mano, así que con 163-165 en `id.rs` seguía validando 163 ids y llamándolo acuerdo. Ahora el techo
+sale de `id.rs`, valida **166** ids, y el preámbulo de `docs/packet-coverage.md` se genera con el
+release y el rango en vez de llevarlos escritos. La lista honesta de ids "live" sin implementación
+creció de 3 a 5: 164 y 165 aparecen ahí porque no los implementamos, y eso es lo que hay que leer.
+
+Lo que **no** está hecho, dicho sin adornos: el formato de guardado sigue en 326 (WP2), así que un
+`.wld` guardado por 1.4.6.2 todavía se rechaza por nombre; no hay paridad campo a campo de los 162
+paquetes compartidos (WP3); el 163 anuncia `port_mapped: None` hasta que el UPnP se conecte de
+verdad (WP4); y nada de esto se probó contra un cliente real, porque en este entorno no hay cliente.
+
+### Bloqueo de subida, diagnosticado (mismo día)
+
+El push sigue fallando, pero ya no es un misterio. El token que hay en el entorno empieza por
+`ghu_`, o sea es un **token de usuario de una GitHub App**, no un PAT clásico. Ese tipo de token no
+lleva scopes OAuth (`x-oauth-scopes` sale vacío, que es lo normal en ellos) y sus permisos son los de
+la instalación de la app. La instalación no tiene escritura en este repositorio:
+
+```
+$ curl -X POST .../repos/mecamawyz-crypto/mawrustia/git/blobs -d '{"content":"probe",...}'
+http=403
+msg: Resource not accessible by integration
+```
+
+Ese `Resource not accessible by integration` es la respuesta de GitHub cuando la app no tiene el
+permiso, no cuando el usuario no lo tiene: `GET /repos/...` con el mismo token devuelve
+`permissions: {admin: true, push: true, ...}`, que describe al usuario, no a la app. Y `git push`
+falla con `Permission to mecamawyz-crypto/mawrustia.git denied to mecamawyz-crypto` / 403.
+
+Para desbloquearlo hace falta una de estas dos, y solo el operador puede hacerlas:
+
+1. Instalar/actualizar la GitHub App de este entorno con permiso de **Contents: read and write**
+   (y **Workflows: read and write**, porque la rama que hay que subir toca `.github/workflows/`).
+2. O dar un PAT con escritura: clásico con scopes `repo` y `workflow`, o fino con *Contents:
+   read and write* y *Workflows: read and write* sobre este repositorio.
+
+Con cualquiera de los dos, el push es un comando: la rama `chore/import-terrustia-base` ya tiene los
+tres commits y el árbol de trabajo está limpio.
+
+Prueba de extremo a extremo, no solo tests: servidor real headless
+(`./target/debug/terrustia -n smoke329 --headless -l 127.0.0.1:7791`) y el cliente de sondeo del
+propio repo (`cargo run --example probe -- 127.0.0.1:7791`), que anuncia `Terraria329`. La secuencia
+recibida empieza como debe:
+
+```
+connected to 127.0.0.1:7791
+<- 163 ServerInfo                       66 bytes
+<-   3 PlayerInfo                        2 bytes
+   assigned slot 0
+<-   7 WorldData                       172 bytes
+```
+
+El 163 va primero, mide 66 bytes (los campos de `NetMessage.cs:1772` con el nombre del host real), y
+el handshake continúa con normalidad hasta el mundo. Al cerrar con SIGTERM guardó el mundo en 167 ms.
+Queda en `/tmp/smoke329`, fuera del repositorio.

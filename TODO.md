@@ -8,9 +8,21 @@ in them that is still live appears below. There is no separate gaps file.
 ## Release 329 (Terraria 1.4.6.2): the current objective
 
 This repository's target moved: the operator wants clients on 1.4.6.2, which is release 329, not the
-326 this tree speaks. `docs/upgrade-1.4.6.2.md` holds the measured difference and the work packages,
+326 this tree spoke. `docs/upgrade-1.4.6.2.md` holds the measured difference and the work packages,
 with a citation into the decompiled 1.4.6.2 server for each claim. Work it before the v0.0.1 items
 below, since a client that cannot connect cannot exercise any of them.
+
+- [x] WP1, speak 329: `CUR_RELEASE`/`VERSION_STRING` are 329 and `SUPPORTED_RELEASES` is
+      `[325, 326, 329]`; ids 163-165 exist in `id.rs`; 163 is encoded and sent to any client that
+      announced 329 or newer, gated on `Player::release`; 164 and 165 are dropped whole by the
+      dispatch catch-all (framing is length-prefixed, so no desync); the audit table has a row for
+      each. The handshake suite asserts both halves of the gate.
+- [ ] WP2, world files at 329: `wld::MAX_VERSION`, `wld_save::SAVE_VERSION` and
+      `tile_entity::CURRENT_FILE_VERSION` are still 326, and `skyblockWorld` is not in the header
+      flags yet. A 1.4.6.2 client's world file will be refused by name until this lands.
+- [ ] WP3, field-level parity for the 162 shared ids.
+- [ ] WP4, reachable from outside the LAN: packet 163 still reports `port_mapped: None`.
+- [ ] WP5, the CMD interface.
 
 ## What v0.0.1 means
 

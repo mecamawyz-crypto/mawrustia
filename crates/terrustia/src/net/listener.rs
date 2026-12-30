@@ -213,7 +213,12 @@ pub async fn run(
     };
     let open = Arc::new(Mutex::new(OpenConnections::default()));
     match listener.local_addr() {
-        Ok(addr) => info!(%addr, "accepting connections"),
+        Ok(addr) => {
+            info!(%addr, "accepting connections");
+            // Packet 163 has to name a port a client can reach, and only this end knows which port
+            // the kernel chose when the configuration asked for 0.
+            let _ = events.send(ServerEvent::Listening { addr }).await;
+        }
         Err(e) => debug!(error = %e, "listener has no local address"),
     }
 

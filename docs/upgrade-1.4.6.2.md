@@ -25,8 +25,9 @@ ilspycmd reference/TerrariaServer.exe -o /path/outside/the/repo -p
 - `Terraria/MessageBuffer.cs:470`: the server accepts a client only when
   `reader.ReadString() == "Terraria" + 329`. Exact equality, no range.
 
-Our side: `crates/terrustia-proto/src/id.rs` holds `CUR_RELEASE = 326`, `VERSION_STRING =
-"Terraria326"` and `SUPPORTED_RELEASES = [325, 326]`.
+Our side, before WP1: `crates/terrustia-proto/src/id.rs` held `CUR_RELEASE = 326`, `VERSION_STRING =
+"Terraria326"` and `SUPPORTED_RELEASES = [325, 326]`. WP1 has since moved all three to 329; see
+"What WP1 did" at the end of this file.
 
 ### 2. Three new packet ids
 
@@ -91,6 +92,34 @@ path for routers where UPnP is off.
 Today the console has 18 commands with tab completion, history and a sticky prompt, plus a
 `--setup` first-run wizard. Decide with the operator whether "simple" means a numbered menu on top
 of that, Spanish output, or both, and keep the command path working for scripts and services.
+
+## What WP1 did (2026-12-30)
+
+Done, in the order the package asked for it:
+
+1. `id.rs`: `CUR_RELEASE = 329`, `VERSION_STRING = "Terraria329"`, `SUPPORTED_RELEASES = &[325, 326,
+   329]`, plus `SERVER_INFO = 163`, `PLAYER_PLATFORM_INFO = 164`, `CUSTOM_SERVER_ACK = 165` and their
+   `name()` entries. The release test that fires when Terraria moves was updated rather than
+   deleted, so the next upgrade still finds its instructions.
+2. `packets::ServerInfo` encodes 163 field for field from `NetMessage.cs:1772`, with a round-trip
+   unit test and an integration test that reads the fields back off a real socket.
+3. `GameServer::send_server_info` sends it from `on_hello`, and only to a connection that announced
+   329 or newer (`Hello::release`, kept in `Player::release`). Vanilla sends 163 on accept, before
+   the handshake; that is impossible here without first knowing which release the client speaks,
+   because a 326 client has no case for the id. Sending one frame later is the smallest honest
+   deviation, and the handshake suite pins both sides of it.
+4. The port 163 reports is the one the listener actually bound: `ServerEvent::Listening` carries the
+   listener's local address to the game task, because the configuration may name port 0 and only
+   the listener knows what the kernel chose. `port_mapped` is still `None`; that is WP4.
+5. 164 and 165 are left to `handle_packet`'s catch-all rather than given handlers. Framing is
+   length-prefixed, so an unhandled id cannot desync the stream: the frame is dropped whole. A
+   handler would add a decoder nobody reads. Both are recorded as `ignored` with that reason in
+   `docs/packet-ids.tsv`.
+
+Two things this package deliberately did not touch, and the audit now says so out loud: the three
+save-format constants (WP2) and field-level parity for the shared ids (WP3). `tools/packet_audit.py`
+checks 166 ids and lists 164 and 165 among the live ids with no implementation on either side, which
+is the truth rather than a claim of coverage.
 
 ## What is verified today
 

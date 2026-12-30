@@ -8,11 +8,11 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-00afff?style=flat-square)](LICENSE)
 [![proto crate: MIT](https://img.shields.io/badge/proto%20crate-MIT-00d7ff?style=flat-square)](crates/terrustia-proto/LICENSE)
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust-005fff?style=flat-square&logo=rust&logoColor=white)
-![Terraria 1.4.5.8](https://img.shields.io/badge/Terraria-1.4.5.8-00afff?style=flat-square)
-![protocol 326](https://img.shields.io/badge/protocol-326-0087ff?style=flat-square)
+![Terraria 1.4.6.2](https://img.shields.io/badge/Terraria-1.4.6.2-00afff?style=flat-square)
+![protocol 329](https://img.shields.io/badge/protocol-329-0087ff?style=flat-square)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20·%20macOS%20·%20Windows-0087ff?style=flat-square)
 
-**A Terraria 1.4.5.8 dedicated server, written from scratch in Rust.**
+**A Terraria 1.4.6.2 dedicated server, written from scratch in Rust.**
 Real clients connect to it, and the worlds they play are ordinary Terraria worlds.
 
 [Quickstart](#quickstart) ·
@@ -214,11 +214,11 @@ against these notes. [`AUDIT.md`](AUDIT.md) has the findings behind it, and
 
 | | Feature | Notes |
 |---|---|---|
-| ✅ | Protocol release 326 (1.4.5.8) | Release 325 accepted too. They differ in the announced number and four bytes of packet 7 |
+| ✅ | Protocol release 329 (1.4.6.2) | Releases 325 and 326 accepted too. 1.4.6.2 added ids 163-165; 163 is sent to a client that announced 329, and the older two releases never see it |
 | ✅ | Handshake, world data, section streaming | Checked against a real `TerrariaServer`, not only against our own client |
 | ✅ | Server password | |
 | ✅ | Localized announcements | Keys with substitutions, as the game sends, so a non-English client reads its own language |
-| 🟡 | Packet coverage | 111 of 163 message ids handled. Most of the rest are outbound-only or dead in vanilla too. Genuinely missing, per `tools/packet_audit.py`'s own count: portal-gunning an NPC (100), shop overrides (104), and the dead-player fade cue (135). Spectating (150) is host migration and does not apply to a dedicated server |
+| 🟡 | Packet coverage | 79 of 166 ids are dispatched on the receive side and 75 have a dedicated encoder, per `tools/packet_audit.py`. Live ids with no implementation on either side: portal-gunning an NPC (100), shop overrides (104), the dead-player fade cue (135), and 1.4.6.2's own platform-account (164) and custom-server (165) bookkeeping, which a dedicated server has no use for |
 | ⬜ | Steam P2P and lobbies | Steamworks' licence is incompatible with AGPL |
 | ⬜ | Encryption | Terraria's protocol has none. `/login` sends a password as ordinary chat text, so do not reuse a real one |
 

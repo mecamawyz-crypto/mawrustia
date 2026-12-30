@@ -729,6 +729,13 @@ const SERVER_CHAT_COLOUR: [u8; 3] = [255, 240, 20];
 
 /// Things the connection tasks tell the game task about.
 pub enum ServerEvent {
+    /// Where the listener actually bound, sent once at startup.
+    ///
+    /// `config.listen` may name port 0, in which case the kernel picks the port and only the
+    /// listener knows which one it got. Packet 163 has to tell a joining client a port it can
+    /// actually reach, so the listener reports the real address here rather than the game task
+    /// guessing from the configuration.
+    Listening { addr: SocketAddr },
     Join {
         addr: SocketAddr,
         out: mpsc::Sender<Bytes>,
@@ -995,6 +1002,8 @@ pub enum Stopped {
 
 pub struct GameServer {
     config: Config,
+    /// Where the listener actually bound, once it has said so. See [`ServerEvent::Listening`].
+    bound: Option<SocketAddr>,
     world: World,
     players: Vec<Option<Player>>,
     /// One generation counter per slot, bumped by [`Self::allocate_slot`] every time it hands the
@@ -1336,6 +1345,7 @@ impl GameServer {
         let world_id = world.id;
         let mut server = Self {
             config,
+            bound: None,
             world,
             players: (0..slots).map(|_| None).collect(),
             slot_epochs: vec![0; slots],
@@ -2484,6 +2494,7 @@ impl GameServer {
 
     fn handle_event(&mut self, event: ServerEvent) {
         match event {
+            ServerEvent::Listening { addr } => self.bound = Some(addr),
             ServerEvent::Join {
                 addr,
                 out,

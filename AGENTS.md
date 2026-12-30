@@ -6,10 +6,10 @@ rules. Keep it current when a convention changes.
 
 ## What this project is
 
-terrustia is a Terraria 1.4.5.8 dedicated server, written from scratch in async Rust. Real Terraria
+terrustia is a Terraria 1.4.6.2 dedicated server, written from scratch in async Rust. Real Terraria
 clients connect to it, and the worlds they play are ordinary `.wld` files. The wire protocol is
-release 326 (release 325 is accepted too). The version is deliberately `0.0.1`: world generation is
-visibly unfinished and the first release should not imply otherwise by its number.
+release 329 (releases 325 and 326 are accepted too). The version is deliberately `0.0.1`: world
+generation is visibly unfinished and the first release should not imply otherwise by its number.
 
 The scope is to transcribe vanilla Terraria faithfully and be honest about the gaps. It is not a
 clone that reinvents mechanics; where behavior is defined, it is copied from the game's own shipped

@@ -43,7 +43,10 @@ TERRUSTIA_SRC = ROOT / "crates/terrustia/src"
 TABLE_PATH = ROOT / "docs/packet-ids.tsv"
 DOC_PATH = ROOT / "docs/packet-coverage.md"
 
-MAX_ID = 162
+# The id surface is whatever `id.rs` defines, never a number copied by hand: a const added there
+# without a row below has to fail rather than be silently skipped. It was a literal until 1.4.6.2
+# appended ids 163-165, at which point the table checked 163 ids and called that agreement.
+MAX_ID = None  # filled in from id.rs by main()
 
 STATUSES = {
     "live", "deprecated", "dead-slot", "not-applicable-dedicated", "client-bookkeeping",
@@ -182,6 +185,7 @@ def main():
     write_doc = "--write-doc" in sys.argv
 
     name_to_value, value_to_primary, display_name = parse_id_rs()
+    max_id = max(value_to_primary)
     dispatch_names = parse_dispatch_set()
     dispatch_values = {name_to_value[n] for n in dispatch_names if n in name_to_value}
     for n in dispatch_names:
@@ -204,13 +208,13 @@ def main():
         by_id[v] = row
 
     # 1. Every id in id.rs's range has exactly one row, and the table has no ids outside it.
-    all_ids = set(range(0, MAX_ID + 1))
+    all_ids = set(range(0, max_id + 1))
     missing_rows = sorted(all_ids - by_id.keys())
     extra_rows = sorted(by_id.keys() - all_ids)
     for v in missing_rows:
         fail(f"table: id {v} has no row")
     for v in extra_rows:
-        fail(f"table: id {v} has a row but is outside 0..={MAX_ID}")
+        fail(f"table: id {v} has a row but is outside 0..={max_id}")
 
     for v, row in sorted(by_id.items()):
         if v not in all_ids:
@@ -340,10 +344,14 @@ PREAMBLE = """# Packet coverage
      `python3 tools/packet_audit.py --write-doc` from docs/packet-ids.tsv. Do not hand-edit past
      that point: edit the table (or the audit's classification logic) and regenerate instead. -->
 
-Terraria 1.4.5.8 (protocol release 326; release 325 is accepted too) defines 163 message ids: `0`
-`NeverCalled` plus `1..=162`, as transcribed in `crates/terrustia-proto/src/id.rs`. This page is
-that table's classification, one row per id: which direction it travels, whether this server
-receives and sends it, and why not where it does not.
+Terraria 1.4.6.2 is protocol release {cur}, and this server speaks it: it announces
+`Terraria{cur}` and accepts releases {supported}. The older ones stay accepted because nothing
+they parse changed, but what a client is *sent* depends on the release it announced, so the three
+ids 329 added only go to a client that announced 329. See `docs/upgrade-1.4.6.2.md`.
+
+The id surface is `0` `NeverCalled` plus `1..={highest}`, {count} ids in all, as transcribed in
+`crates/terrustia-proto/src/id.rs`. This page is that table's classification, one row per id: which
+direction it travels, whether this server receives and sends it, and why not where it does not.
 
 The source of truth is `docs/packet-ids.tsv`, a tab-separated file Python's standard library can
 read without a parser. `tools/packet_audit.py` validates every row against the actual code (the
@@ -363,7 +371,14 @@ def md_escape(s):
 
 
 def write_docs(by_id, status_counts, recv_counts, send_counts, genuine_gaps):
-    lines = [PREAMBLE, "## Where it stands\n"]
+    id_rs = ID_RS.read_text()
+    cur = re.search(r"pub const CUR_RELEASE: u32 = (\d+);", id_rs).group(1)
+    supported = re.search(r"pub const SUPPORTED_RELEASES: &\[u32\] = &\[([^\]]*)\];", id_rs).group(1)
+    highest = max(by_id)
+    preamble = PREAMBLE.format(
+        cur=cur, supported=supported.strip(), highest=highest, count=len(by_id)
+    )
+    lines = [preamble, "## Where it stands\n"]
     lines.append("| | |")
     lines.append("|---|---:|")
     lines.append(f"| Total ids | {len(by_id)} |")

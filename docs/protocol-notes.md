@@ -1,4 +1,4 @@
-# Terraria 1.4.5.7 / 1.4.5.8 protocol notes
+# Terraria 1.4.5.x / 1.4.6.2 protocol notes
 
 Derived from the shipped `TerrariaServer.exe` (Steam appid 105600, macOS/Mono/FNA build,
 version string `1.4.5.7`) on 2026-08-21, and from talking to the installed **1.4.5.8** server on
@@ -36,6 +36,27 @@ is the first thing to check when a client bounces.
 
 The world save format uses the same counter: a world last opened in 1.4.5.6 carries header version
 319, and a 1.4.5.7 client rewrites it as 325.
+
+## Release 329 (1.4.6.2)
+
+**`curRelease` = 329**, so the handshake string is exactly **`"Terraria329"`**, again an exact
+equality on vanilla's side (`MessageBuffer.cs:470`), not a range. Read from the decompiled 1.4.6.2
+server; `docs/upgrade-1.4.6.2.md` has the citations and the reproduction steps.
+
+What moved, beyond the number:
+
+- Three ids appended and nothing renumbered: 163 `ServerInfo` (server to client), 164
+  `PlayerPlatformInfo` and 165 `CustomServerAck` (both client to server). 166 ids up to 165.
+- The world file version is 329 too, and the header flags grew `skyblockWorld`
+  (`WorldFile.cs:1215`, `Main.cs:349`).
+- Field-level changes inside the 162 shared ids are **not** measured yet; that is work package 3.
+
+This server announces 329 and still accepts 325 and 326, because nothing those two releases parse
+changed. What a client is *sent* does depend on the release it announced, though: 163-165 did not
+exist before 329, so a 326 client would meet an id its `MessageBuffer` has no case for. The release
+a connection announced is kept in `Player::release` and is what that gate reads; the handshake suite
+pins both halves (`server_info_describes_the_server_to_a_1_4_6_2_client` and
+`a_1_4_5_8_client_is_never_sent_the_1_4_6_2_packets`).
 
 ## Framing
 

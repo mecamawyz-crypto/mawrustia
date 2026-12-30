@@ -4,10 +4,14 @@
      `python3 tools/packet_audit.py --write-doc` from docs/packet-ids.tsv. Do not hand-edit past
      that point: edit the table (or the audit's classification logic) and regenerate instead. -->
 
-Terraria 1.4.5.8 (protocol release 326; release 325 is accepted too) defines 163 message ids: `0`
-`NeverCalled` plus `1..=162`, as transcribed in `crates/terrustia-proto/src/id.rs`. This page is
-that table's classification, one row per id: which direction it travels, whether this server
-receives and sends it, and why not where it does not.
+Terraria 1.4.6.2 is protocol release 329, and this server speaks it: it announces
+`Terraria329` and accepts releases 325, 326, 329. The older ones stay accepted because nothing
+they parse changed, but what a client is *sent* depends on the release it announced, so the three
+ids 329 added only go to a client that announced 329. See `docs/upgrade-1.4.6.2.md`.
+
+The id surface is `0` `NeverCalled` plus `1..=165`, 166 ids in all, as transcribed in
+`crates/terrustia-proto/src/id.rs`. This page is that table's classification, one row per id: which
+direction it travels, whether this server receives and sends it, and why not where it does not.
 
 The source of truth is `docs/packet-ids.tsv`, a tab-separated file Python's standard library can
 read without a parser. `tools/packet_audit.py` validates every row against the actual code (the
@@ -24,27 +28,29 @@ python3 tools/packet_audit.py --write-doc
 
 | | |
 |---|---:|
-| Total ids | 163 |
+| Total ids | 166 |
 | Status: client-bookkeeping | 1 |
 | Status: dead-slot | 3 |
 | Status: deprecated | 9 |
-| Status: live | 144 |
+| Status: live | 147 |
 | Status: modding | 2 |
 | Status: not-applicable-dedicated | 1 |
 | Status: social-host-only | 3 |
 | Dispatched by handle_packet | 79 |
 | Relayed opaquely (received, not parsed) | 32 |
-| Ignored (falls to the catch-all) | 2 |
-| Sent via a dedicated encoder | 73 |
-| Sent via a generic relay | 38 |
+| Ignored (falls to the catch-all) | 4 |
+| Sent via a dedicated encoder | 75 |
+| Sent via a generic relay | 37 |
 
-## Live ids with no terrustia implementation on either side (3)
+## Live ids with no terrustia implementation on either side (5)
 
 Every one of these is a real, currently-used vanilla mechanic (`status = live`) that this server neither receives nor sends. Each is a genuine gap, not a dead id; see its row's evidence column below for what it is and where it comes from.
 
 - **TeleportNPCThroughPortal** (100) - STOPPED (C1-b item 7), investigated in full rather than left as a guess. Real send site: PortalHelper.TryGoingThroughPortals (Terraria.GameContent/PortalHelper.cs:105-214), server-only (if (Main.netMode == 2)) since NPCs are server-authoritative, firing when an NPC's hitbox crosses a placed Portal Gun portal's own collision line (GetPortalEdges from the portal's position and ai[0] angle) and teleporting it to the paired portal's outing point. terrustia tracks a placed portal projectile only as an ordinary projectile (enough for on_close_portal's packet-95 removal case, which already reads its ai[1] "which" colour value) with no pairing into a linked gate (vanilla's own FoundPortals), no per-tick NPC-vs-portal collision pass, no outing-point/velocity math, and no per-portal-per-NPC cooldown -- the whole trigger this packet reports has no server-side model to report at all. A dispatch arm or encoder with nothing real behind it would be the "fake handler" this lane's own instructions explicitly rule out, so recv_impl/send_impl stay none rather than being stubbed. See id::TELEPORT_N_P_C_THROUGH_PORTAL's own doc comment (terrustia-proto/src/id.rs) for the same account.
 - **ShopOverride** (104) - The decompiled-tree audit (tools/packet_audit.py's NetMode==1 client-send heuristic) classifies it server-to-client only. Needs a shop-price-override model terrustia does not have yet: a genuine gap.
 - **DeadPlayer** (135) - deliberately not dispatched (game/server/dispatch.rs:130-133): vanilla's own case 135 is `if (Main.netMode == 1)`, a client-only immuneAlpha fade, so a dedicated server drops an incoming one exactly like vanilla does. Real gap: vanilla's SyncOnePlayer (NetMessage.cs:2933-2936) also sends this server-to-client when statLife<=0 during a player sync, so newly joined/resyncing observers see an already-dead peer's fade cue; this server never sends it, so that one cosmetic cue is missing. Not implemented, disclosed here rather than papered over.
+- **PlayerPlatformInfo** (164) - Vanilla stores a PlatformUser on the player (MessageBuffer.cs:4891). terrustia has no platform accounts, so an incoming one falls through handle_packet catch-all and is logged at debug; the connection is unaffected.
+- **CustomServerAck** (165) - Vanilla relays a client acknowledgement to the others on a server that advertises itself as custom (MessageBuffer.cs:4856). terrustia does not advertise that, so an incoming one is dropped by the catch-all.
 
 ## Dead slots and deprecated ids (12)
 
@@ -127,7 +133,7 @@ Every one of these is a real, currently-used vanilla mechanic (`status = live`) 
 | 49 | InitialSpawn | server->client | no | yes | live | none | dedicated-encoder |
 | 50 | PlayerBuffs | both | yes | yes | live | dispatched | generic-relay |
 | 51 | MiscDataSync | both | yes | yes | live | dispatched | dedicated-encoder |
-| 52 | LockAndUnlock | both | yes | yes | live | dispatched | generic-relay |
+| 52 | LockAndUnlock | both | yes | yes | live | dispatched | dedicated-encoder |
 | 53 | AddNPCBuff | both | yes | yes | live | dispatched | dedicated-encoder |
 | 54 | NPCBuffs | server->client | no | yes | live | none | dedicated-encoder |
 | 55 | AddPlayerBuffPvP | both | yes | yes | live | dispatched | dedicated-encoder |
@@ -238,6 +244,9 @@ Every one of these is a real, currently-used vanilla mechanic (`status = live`) 
 | 160 | ItemPosition | server->client | no | yes | live | none | dedicated-encoder |
 | 161 | HostToken | server->client | no | yes | social-host-only | none | none |
 | 162 | DamageNPCAck | server->client | no | yes | live | none | dedicated-encoder |
+| 163 | ServerInfo | server->client | no | yes | live | none | dedicated-encoder |
+| 164 | PlayerPlatformInfo | client->server | yes | no | live | ignored | none |
+| 165 | CustomServerAck | client->server | yes | no | live | ignored | none |
 
 Evidence and test coverage for every row live in `docs/packet-ids.tsv`, one column each; they are omitted from this table to keep it readable and shown in the sections above only where they tell a story (a gap, a dead id, a reason something does not apply here).
 

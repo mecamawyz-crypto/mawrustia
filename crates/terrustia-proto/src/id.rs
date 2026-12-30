@@ -1,23 +1,28 @@
-//! Numeric message ids, transcribed from `Terraria.ID.MessageID` in the 1.4.5.7 build.
+//! Numeric message ids, transcribed from `Terraria.ID.MessageID` in the 1.4.5.7 build, plus the
+//! three ids 1.4.6.2 appended.
 //!
 //! Kept complete rather than trimmed to the ids we handle, so that logging an unexpected packet
-//! can name it. See `docs/protocol-notes.md`.
+//! can name it. See `docs/protocol-notes.md` and `docs/upgrade-1.4.6.2.md`.
 
 /// The protocol release this server speaks.
 ///
-/// 1.4.5.8 bumped this to 326 without changing the wire format — determined by asking a real
-/// Terraria server, which rejected every other number and accepted this one. The decompiled tree
-/// this project is written against is 1.4.5.7, release 325.
-pub const CUR_RELEASE: u32 = 326;
+/// 1.4.6.2 is release 329 (`Main.cs:225`, `public const int curRelease = 329`). 1.4.5.8 was 326
+/// and 1.4.5.7 was 325. The three share every id up to 162 and every wire layout we have measured,
+/// so the additions since 326 are new ids rather than edits to old ones, and each one is gated on
+/// the release the client announced (`GameServer::on_hello`).
+pub const CUR_RELEASE: u32 = 329;
 
 /// The exact handshake string a current client opens with.
-pub const VERSION_STRING: &str = "Terraria326";
+pub const VERSION_STRING: &str = "Terraria329";
 
 /// Releases this server will talk to.
 ///
-/// A range rather than one number, because the last two releases are the same protocol and
-/// refusing the older one strands anybody who has not updated for no reason at all.
-pub const SUPPORTED_RELEASES: &[u32] = &[325, 326];
+/// Vanilla compares this string for exact equality (`MessageBuffer.cs:470` in the 1.4.6.2 tree),
+/// so it accepts one release at a time. This server keeps the older two as well: nothing they parse
+/// has changed, and refusing them would strand anybody who has not updated for no reason at all.
+/// What must not happen is sending a 326 client a packet it has never heard of, which is why the
+/// three ids below are gated rather than unconditional.
+pub const SUPPORTED_RELEASES: &[u32] = &[325, 326, 329];
 
 pub const HELLO: u8 = 1;
 pub const KICK: u8 = 2;
@@ -232,6 +237,19 @@ pub const ITEM_POSITION: u8 = 160;
 pub const HOST_TOKEN: u8 = 161;
 pub const DAMAGE_N_P_C_ACK: u8 = 162;
 
+/// Packet `163`: what the server is, sent as the connection opens (`Netplay.cs:256`), before the
+/// handshake. Added in 1.4.6.2; a 326 client has never heard of it, so it is only sent to clients
+/// that announced 329.
+pub const SERVER_INFO: u8 = 163;
+/// Packet `164`: the client's platform and platform account id, sent after joining
+/// (`MessageBuffer.cs:544`). Added in 1.4.6.2; a dedicated server has no use for it beyond
+/// accepting it.
+pub const PLAYER_PLATFORM_INFO: u8 = 164;
+/// Packet `165`: a client's acknowledgement for a custom server, relayed to the others
+/// (`MessageBuffer.cs:4861`). Added in 1.4.6.2; only meaningful on a server that advertises itself
+/// as custom, which this one does not.
+pub const CUSTOM_SERVER_ACK: u8 = 165;
+
 /// Human-readable name for a message id, for logs and error messages.
 pub fn name(id: u8) -> &'static str {
     match id {
@@ -398,6 +416,9 @@ pub fn name(id: u8) -> &'static str {
         160 => "ItemPosition",
         161 => "HostToken",
         162 => "DamageNPCAck",
+        163 => "ServerInfo",
+        164 => "PlayerPlatformInfo",
+        165 => "CustomServerAck",
         _ => "Unknown",
     }
 }
@@ -421,8 +442,11 @@ mod version_policy {
     /// 1. `SUPPORTED_RELEASES` and `CUR_RELEASE` here.
     /// 2. Whether packet 7 changed. 325 -> 326 appended `dungeonX`/`dungeonY` as two `i16`s, which
     ///    is the entire wire difference between them; `WORLD_DATA_FIXED_LEN` and the pinned
-    ///    `REAL_SERVER_PACKET_7` capture in `packets.rs` both encode that.
-    /// 3. `wld::MAX_VERSION`, if the *save* format moved too. It did not between 325 and 326.
+    ///    `REAL_SERVER_PACKET_7` capture in `packets.rs` both encode that. 326 -> 329 changed it
+    ///    not at all.
+    /// 3. `wld::MAX_VERSION` and `wld_save::SAVE_VERSION`, if the *save* format moved too. It did
+    ///    not between 325 and 326. It did between 326 and 329: `WorldFile.cs:1215` writes 329, and
+    ///    the header flags grew `skyblockWorld` (`Main.cs:349`). See `docs/upgrade-1.4.6.2.md`.
     ///
     /// The point is that the next release should be a morning's work for somebody who has never
     /// seen this code, rather than an archaeology project.
@@ -430,10 +454,10 @@ mod version_policy {
     fn the_supported_releases_are_the_ones_we_think() {
         assert_eq!(
             SUPPORTED_RELEASES,
-            &[325, 326],
+            &[325, 326, 329],
             "the set of releases this server speaks has changed; see this test's comment"
         );
-        assert_eq!(CUR_RELEASE, 326, "the release we announce as our own");
+        assert_eq!(CUR_RELEASE, 329, "the release we announce as our own");
         assert!(
             SUPPORTED_RELEASES.contains(&CUR_RELEASE),
             "we must accept the release we claim to be"
