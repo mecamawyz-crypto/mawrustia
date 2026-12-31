@@ -209,7 +209,13 @@ therefore: **an advance that is not written down and pushed does not exist.**
 
 - Keep `PROGRESS.md` current. Every entry names what changed, how it was verified (the command and
   what it printed), and what is still open.
+- `ESTADO.md` is the entry point for a reader arriving cold: what is done, what comes next, how to
+  resume. Update it when a work package changes state, so `PROGRESS.md` can stay a log.
 - Push when a change compiles and its tests pass. Work in a branch and open a pull request rather
-  than committing to `main`.
+  than committing to `main`. If the push is refused (the token can be a GitHub App user token with no
+  `Contents: write`), say so and run `bash tools/export_delivery.sh` instead: it writes the
+  full-history bundle, the sources and the checksums to `/workspace/mawrustia-entrega/`, which is
+  what a later session restores from. A bundle is only a backup if `git clone` of it works, so check
+  that once in a while, and create it with `--all` so `HEAD` comes along.
 - Never commit build output, `*.wld` worlds, captured logs, or credentials. `reference/` holds the
   non-source material (the official Windows server binary and the zip the tree was imported from).
