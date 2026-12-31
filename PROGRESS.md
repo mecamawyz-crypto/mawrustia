@@ -277,3 +277,22 @@ abierto». Tres hallazgos que justifican el ejercicio:
 Lo que queda es la mitad grande (tiles, NPC, proyectiles, cofres, mecanismos, jefes), listado por
 familias en el mismo documento. Es trabajo mecánico y acumulativo, no una incógnita.
 
+### 2026-12-31 (tercera entrada): una carpeta que se puede descargar
+
+El operador pidió dos cosas: un archivo que evite perder la línea de avance, y el código en una
+carpeta accesible mientras el push siga bloqueado. La primera es `ESTADO.md`, en la raíz: qué es el
+proyecto, qué work packages están hechos, qué sigue en qué orden, las reglas del proyecto y el estado
+real del push. `README.md` apunta a él, así que no hay que saber que existe para encontrarlo.
+
+La segunda es `/workspace/mawrustia-entrega/`, y se regenera con `bash tools/export_delivery.sh`
+(o `just deliver`): bundle con toda la historia, tarball de los fuentes, `ESTADO.md`, `COMMIT` y
+`SHA256SUMS`, más una página `index.html` para descargarlo desde el navegador. Se sirve en el host de
+trabajo (puerto 12000) y se comprobó desde fuera que responde.
+
+Y aquí apareció un fallo que conviene recordar: **el primer bundle no se podía clonar**. Este árbol
+de trabajo era un clon *shallow*, así que la historia se cortaba en el límite, y `git clone` del
+bundle moría con «remote did not send all necessary objects». Un respaldo que no se restaura no es un
+respaldo. Se arregló con `git fetch --unshallow` (la historia real son 11 commits, no 115 refs) y
+creando el bundle con `--all`, que además incluye `HEAD` simbólico: sin eso, el clon salía en un
+`master` vacío. Las dos cosas se verificaron clonando de verdad y comparando el tarball contra
+`git ls-files`: ni un archivo de menos, ni uno de más.

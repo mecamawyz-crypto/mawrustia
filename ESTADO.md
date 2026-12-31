@@ -21,25 +21,42 @@ mal, que corregimos).
 ## Cómo recuperar todo si el sandbox desaparece
 
 El código vive en `https://github.com/mecamawyz-crypto/mawrustia`, rama
-`chore/import-terrustia-base`. **Mientras el push esté bloqueado** (ver más abajo), hay dos copias
-fuera del repositorio, y las dos se regeneran solas:
+`chore/import-terrustia-base`. **Mientras el push esté bloqueado** (ver más abajo), la copia buena es
+la carpeta de entrega, que se regenera con un comando:
 
 ```bash
-# 1. Historia completa de git, un solo archivo
-git clone /workspace/mawrustia-chore-import-terrustia-base.bundle mawrustia
-
-# 2. Fuentes sin .git, con el estado congelado
-tar xzf /workspace/mawrustia-entrega/mawrustia-src-*.tar.gz
+bash tools/export_delivery.sh          # o: just deliver
 ```
 
-Y si el sandbox ya no existe, la carpeta `/workspace/mawrustia-entrega/` es la que se sirve por HTTP
-en el host de trabajo para descargarla desde fuera.
+Deja en `/workspace/mawrustia-entrega/` (y se sirve por HTTP, ver abajo):
+
+| Archivo | Qué es |
+|---|---|
+| `mawrustia.bundle` | toda la historia de git en un archivo; `git clone mawrustia.bundle mawrustia` |
+| `mawrustia-src.tar.gz` | los fuentes del último commit, sin `.git` |
+| `ESTADO.md` | este archivo, congelado con la copia |
+| `COMMIT` | rama, commit y fecha de la copia |
+| `SHA256SUMS` | `sha256sum -c SHA256SUMS` |
+
+Se comprobó que el bundle se clona y deja el árbol limpio, y que el tarball contiene exactamente los
+archivos versionados, ni uno menos. (El primer bundle no servía: esta copia de trabajo era *shallow*,
+así que la historia se cortaba en el límite y `git clone` fallaba con «remote did not send all
+necessary objects». Se arregló con `git fetch --unshallow` y creando el bundle con `--all`, que
+además deja `HEAD` simbólico y permite clonar sin `-b`.)
+
+Para descargarla desde fuera del sandbox, la carpeta se sirve en el host de trabajo:
+
+```bash
+python3 -m http.server 12000 --directory /workspace/mawrustia-entrega
+# https://work-1-mehhdzjbvlhwndfg.prod-runtime.all-hands.dev/
+```
 
 ## Dónde está cada cosa
 
 | Archivo | Qué responde |
 |---|---|
 | `ESTADO.md` | este archivo: qué hay, qué sigue, cómo reanudar |
+| `tools/export_delivery.sh` | reconstruye la carpeta de entrega (`just deliver`) |
 | `PROGRESS.md` | la bitácora: qué se hizo cada día y por qué, en orden |
 | `TODO.md` | el plan: work packages y backlog, con lo hecho marcado |
 | `docs/upgrade-1.4.6.2.md` | la diferencia medida entre 326 y 329, con cita al servidor descompilado |
@@ -90,8 +107,12 @@ en el host de trabajo para descargarla desde fuera.
 1. Dar a la App **Contents: write** y **Workflows: write** (la rama toca `.github/workflows/`).
 2. Poner un PAT clásico con `repo` + `workflow` en `GITHUB_TOKEN`.
 
-Mientras tanto, nada se pierde: los commits están en la rama local y el bundle se regenera con
+Mientras tanto, nada se pierde: los commits están en la rama local y la carpeta de entrega se
+regenera con
 
 ```bash
-git bundle create /workspace/mawrustia-chore-import-terrustia-base.bundle chore/import-terrustia-base
+bash tools/export_delivery.sh
 ```
+
+El repositorio de trabajo era un clon *shallow* y se hizo `git fetch --unshallow`, así que ahora la
+historia que lleva el bundle es la completa y se clona sin avisos.

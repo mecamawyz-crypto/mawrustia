@@ -29,8 +29,9 @@ fi
 mkdir -p "$OUT"
 rm -f "$OUT"/mawrustia-src*.tar.gz "$OUT"/mawrustia.bundle "$OUT"/SHA256SUMS "$OUT"/COMMIT
 
-# Full history, every ref reachable from the branch. --force because the file is replaced in place.
-git bundle create "$OUT/mawrustia.bundle" "$BRANCH" >/dev/null
+# Every branch, and HEAD as a symbolic ref, so a plain `git clone` checks out the working branch
+# instead of leaving an empty master.
+git bundle create "$OUT/mawrustia.bundle" --all >/dev/null
 git bundle verify "$OUT/mawrustia.bundle" >/dev/null
 
 # Sources at HEAD, no .git, no build output.
