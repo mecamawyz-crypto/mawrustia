@@ -54,12 +54,50 @@ Three of these were worth the reading on their own:
   correct today and would silently stop being correct the moment somebody re-encodes a 13 from the
   struct; the struct's doc comment says so.
 
+## The tile, NPC and projectile families (2026-12-31)
+
+The ids a client meets the moment it starts playing rather than loading.
+
+| id | name | vanilla | ours | verdict |
+|---|---|---|---|---|
+| 17 | `TileManipulation` | `NetMessage.cs:580` — `byte`, `short`, `short`, `short`, `byte` | `packets.rs::TileManipulation` | match |
+| 18 | `SetTime` | `NetMessage.cs:587` — `byte`, `int`, `short`, `short` | `packets.rs::TimeSet` | match |
+| 19 | `ToggleDoorState` | `NetMessage.cs:593` | `objects.rs::DoorToggle` | match |
+| 20 | `AreaTileChange` | `NetMessage.cs:599` | `square.rs::TileSquare` | match |
+| 21 | `SyncItem` | `NetMessage.cs:702` | `items.rs::SyncItem` | match |
+| 22 | `ItemOwner` | `NetMessage.cs:735` | `items.rs::ItemOwner` | match |
+| 23 | `SyncNPC` | `NetMessage.cs:742` | `npc.rs::SyncNpc` | match |
+| 27 | `SyncProjectile` | `NetMessage.cs:832` | `projectile.rs::SyncProjectile` | match |
+| 28 | `DamageNPC` | `NetMessage.cs:902` | `npc.rs::DamageNpc` | match |
+
+The ones where reading the writer paid for itself:
+
+- **20** writes *three* flag bytes per tile (`bitsByte24`, `bitsByte25`, `bitsByte26`), not the two
+  the surrounding ids lead you to expect, and the third one carries fullbright and invisibility for
+  both layer kinds. Everything after it — colour, wall colour, tile type, frame only when
+  `Main.tileFrameImportant[type]`, wall, liquid — is conditional, so one wrong flag byte shifts the
+  rest of the square and desynchronises every tile in it.
+- **18** writes `Main.sunModY` and `Main.moonModY`, which are `short` (`Main.cs:1285`) even though
+  they hold what look like pixel offsets, and `MessageBuffer.cs:1613` reads them back as `ReadInt16`.
+  Two bytes each; guessing `int` would have shifted the packet by four.
+- **21**'s body is not in its `case` block at all: `NetMessage.cs:142` rewrites the id to `151` when
+  the item is air, and the fields are written by the `case 21: case 90:` block at `:702`. Both ids
+  carry the identical payload, which is why one encoder serves both here.
+- **23** omits the life block entirely when the NPC is at full health (`bitsByte2[7]`), and when it
+  is not, prefixes the value with its own width — `1`, `2` or `4` bytes chosen from `lifeMax`, not
+  from the value. A `life` sent at the wrong width is read as a different number and the rest of the
+  packet is garbage.
+- **27** carries a packed `ProjectileKey` — 8 bits of spawner, 10 of index, 14 of generation in one
+  `i32` (`Terraria.DataStructures/ProjectileKey.cs`) — rather than the separate slot and owner of
+  earlier releases. This is the one shape change in the family that is genuinely new in 1.4.6.2, and
+  our encoder already spoke it.
+
 ## Not measured yet
 
-Everything else, which is the larger half: the tile-edit family (17-22), NPCs (23-28), projectiles
-(27, 42, 82), items and drops (21-23, 90), the chest and sign families (31-34, 80-85), wiring and
-mechanisms (36-40, 51-53), events and bosses (61, 101-105), and the shop/travel/party ids. The
-1.4.6.2-only ids are not in that list because WP1 already recorded them, in
+Everything else, which is the larger half: the chest and sign families (31-34, 80-85), wiring and
+mechanisms (36-40, 51-53), buffs and life (41, 50, 60), NPC chatter and shops (56, 71, 104), events
+and bosses (61, 101-105), the remaining projectile ids (29, 42, 82), and the shop/travel/party ids.
+The 1.4.6.2-only ids are not in that list because WP1 already recorded them, in
 `docs/upgrade-1.4.6.2.md`.
 
 ## How to continue

@@ -73,9 +73,10 @@ python3 -m http.server 12000 --directory /workspace/mawrustia-entrega
 - **WP2 — archivos de mundo en 329. Hecho.** `MAX_VERSION`, `SAVE_VERSION` y
   `CURRENT_FILE_VERSION` a 329; se escribe `noSpidersSeed` (nuevo en 328). Verificado con el binario:
   genera, guarda en 329, recarga y vuelve a guardar.
-- **WP3 — paridad de campos de los 162 ids compartidos. En curso.** Hecho el camino de entrada
-  (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16): diez coinciden campo a campo y el 13 se parsea solo en parte
-  a propósito. Falta la mitad grande: tiles, NPC, proyectiles, cofres, mecanismos, jefes.
+- **WP3 — paridad de campos de los 162 ids compartidos. En curso.** Veinte comprobados campo a
+  campo: el camino de entrada (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16) y las familias de tiles, NPC y
+  proyectiles (17, 18, 19, 20, 21, 22, 23, 27, 28). Diecinueve coinciden; el 13 se parsea solo en
+  parte a propósito. Falta la mitad grande: cofres, mecanismos, jefes, tiendas.
 - **WP4 — alcanzable desde fuera de la LAN.** Pendiente: UPnP y el `port_mapped` del paquete 163.
 - **WP5 — interfaz CMD sencilla.** Pendiente de decidir qué significa «sencilla» (menú numerado,
   salida en español, o ambas).
