@@ -35,11 +35,14 @@ pub const MIN_VERSION: i32 = 279;
 /// ahead of those offsets does not fail to load — it loads, and then the next save writes the
 /// clock over whatever now lives at those bytes. Vanilla refuses a world newer than it knows
 /// (`StatusID.LaterVersion`) for exactly this reason, and so do we.
-/// 326 is what real Terraria 1.4.5.8 writes and accepts (`WorldFile.cs:1180`; load guard
-/// `num2 > 326 ? LaterVersion`); no load-path layout gate exists above 323, so a 326 file is
-/// byte-for-byte a 325 file. This was 325, which refused every world a real 1.4.5.8 client saved,
-/// the round-trip-through-real-Terraria check included.
-pub const MAX_VERSION: i32 = 326;
+/// 329 is what real Terraria 1.4.6.2 writes (`WorldFile.cs:1215`) and accepts (`:3515` refuses
+/// `versionNumber > 329`). Nothing between 327 and 329 moved a field this reader walks to: the one
+/// addition is `noSpidersSeed`, a bool at the very end of the header's seed block (`:2557`, gated
+/// `version >= 328`), and every offset kept here — clock, moon, progression, rain, ores, scenery —
+/// sits ahead of it. The seed block and the generation manifest after it are skipped by design, so
+/// a 329 file loads with the same code path a 326 file takes. This was 326, which refused every
+/// world a real 1.4.6.2 client saved.
+pub const MAX_VERSION: i32 = 329;
 
 /// `"relogic"`, followed by a file-type byte.
 const MAGIC: &[u8; 7] = b"relogic";
@@ -1404,16 +1407,28 @@ mod tests {
     use super::*;
     use terrustia_proto::Writer;
 
-    /// A world at version 326 — what real Terraria 1.4.5.8 writes — must load, not be refused as
-    /// `TooNew`. Serialise a generated world, stamp its leading version field to 326, and confirm
-    /// it parses. With the old ceiling of 325 this exact world was rejected outright, which is what
-    /// broke the round-trip-through-real-Terraria check the project depends on.
+    /// A world at version 326 — what real Terraria 1.4.5.8 writes — must still load, not be
+    /// refused as `TooNew`. Serialise a generated world, stamp its leading version field to 326,
+    /// and confirm it parses. With the old ceiling of 325 this exact world was rejected outright,
+    /// which is what broke the round-trip-through-real-Terraria check the project depends on.
     #[test]
     fn a_world_at_version_326_loads_rather_than_being_refused() {
         let world = crate::world::worldgen::generate(400, 300, "v326", 1);
         let mut bytes = crate::world::wld_save::serialize(&world).expect("serialize");
         bytes[0..4].copy_from_slice(&326i32.to_le_bytes());
         let loaded = parse(&bytes).expect("a 1.4.5.8 (v326) world must load");
+        assert_eq!(loaded.width(), 400);
+    }
+
+    /// A world at version 329 — what real Terraria 1.4.6.2 writes — must load too. The 1.4.6.2
+    /// header carries one extra bool at the end of its seed block, which this reader skips, so the
+    /// same walk has to succeed on it unchanged.
+    #[test]
+    fn a_world_at_version_329_loads_rather_than_being_refused() {
+        let world = crate::world::worldgen::generate(400, 300, "v329", 1);
+        let mut bytes = crate::world::wld_save::serialize(&world).expect("serialize");
+        bytes[0..4].copy_from_slice(&329i32.to_le_bytes());
+        let loaded = parse(&bytes).expect("a 1.4.6.2 (v329) world must load");
         assert_eq!(loaded.width(), 400);
     }
 

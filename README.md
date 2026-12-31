@@ -229,7 +229,7 @@ against these notes. [`AUDIT.md`](AUDIT.md) has the findings behind it, and
 
 | | Feature | Notes |
 |---|---|---|
-| ✅ | Load `.wld` (format 279 to 326) | Refuses older and newer by name rather than guessing |
+| ✅ | Load `.wld` (format 279 to 329) | Refuses older and newer by name rather than guessing |
 | ✅ | Save `.wld` | Header preserved byte for byte and patched, so state we do not model survives untouched |
 | ✅ | Journey research, pylon rooms, tile entities | Re-encoded from the server's own live state, not copied from the loaded bytes. It has to be: a pylon placed while the server ran is not in the bytes it opened, and one that was mined still is (`wld_save.rs:124-152`) |
 | ✅ | Held pressure plates | Written empty, which is the correct minimum rather than a gap: vanilla's own loader throws the pressed set away on every load too (`wld_save.rs:538-550`) |

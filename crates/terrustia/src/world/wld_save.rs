@@ -38,10 +38,10 @@ const FILE_TYPE_WORLD: u8 = 2;
 /// A world loaded from a file keeps whatever version it came with, because its header is copied
 /// verbatim and patched. A generated one has no header to copy, so it is written fresh at the
 /// version this server was transcribed from.
-// 326 is what real 1.4.5.8 writes; its section layout is byte-for-byte identical to 325 (no
-// write-path field is gated between 323 and 326), so a freshly generated world is marked as the
-// build this server transcribes rather than one release behind.
-pub const SAVE_VERSION: i32 = 326;
+// 329 is what real 1.4.6.2 writes (`WorldFile.cs:1215`). Between 326 and 329 exactly one field
+// appeared — `noSpidersSeed`, a bool at the end of the seed block, gated on `version >= 328`
+// (`:2557`) — so this writer emits the 1.4.6.2 shape rather than a 326 shape wearing a 329 label.
+pub const SAVE_VERSION: i32 = 329;
 
 /// How many sections the format has at [`SAVE_VERSION`].
 const SECTIONS: usize = 11;
@@ -900,6 +900,10 @@ fn write_fresh_header(w: &mut Writer, world: &World) {
     w.u8(0); // no extra spawn points
     w.bool(false); // dual dungeons
     w.bool(false).bool(false); // more lightning, no lightning
+    // `noSpidersSeed`, which 1.4.6.2 added at 328 (`WorldFile.cs:2557`). It sits after `noLightning`
+    // and before the manifest, so a 329 header without it shifts every byte the game reads after
+    // this point. This server does not model the seed; a world it generates is a plain one.
+    w.bool(false); // no spider caves
     // The generation manifest, which the game parses as JSON and falls back to empty on.
     w.string(r#"{"GenPassResults":[],"Version":"terrustia","GitSHA":"","FinalHash":null}"#);
 }
@@ -1108,6 +1112,57 @@ mod tests {
             trailing_sections: Vec::new(),
             importance: Vec::new(),
         }
+    }
+
+    /// A generated world is written as a 1.4.6.2 file, not as a 326 file wearing a 329 label.
+    #[test]
+    fn a_generated_world_is_written_as_a_329_file() {
+        let world = crate::world::worldgen::generate(400, 300, "v329", 1);
+        let bytes = serialize(&world).expect("serialize");
+        assert_eq!(
+            i32::from_le_bytes(bytes[0..4].try_into().unwrap()),
+            329,
+            "a freshly generated world has to announce the release it was written for"
+        );
+    }
+
+    /// The header ends with the manifest, and 1.4.6.2 puts one more bool in front of it than 326
+    /// did. Anchored on the file's own section pointer rather than on a byte count, so this fails
+    /// if a field is added to or lost from the header tail — the failure mode that matters, since
+    /// the game reads the manifest from wherever the seed block left it.
+    #[test]
+    fn the_header_tail_ends_with_the_spider_flag_and_the_manifest() {
+        const POINTER_TABLE: usize = 4 + 7 + 1 + 4 + 8 + 2;
+        const MANIFEST: &[u8] =
+            br#"{"GenPassResults":[],"Version":"terrustia","GitSHA":"","FinalHash":null}"#;
+
+        let world = crate::world::worldgen::generate(400, 300, "tail", 1);
+        let bytes = serialize(&world).expect("serialize");
+        let header_end = i32::from_le_bytes(
+            bytes[POINTER_TABLE + 4..POINTER_TABLE + 8]
+                .try_into()
+                .unwrap(),
+        ) as usize;
+
+        let at = bytes[..header_end]
+            .windows(MANIFEST.len())
+            .position(|w| w == MANIFEST)
+            .expect("the manifest must be in the header");
+        assert_eq!(
+            at + MANIFEST.len(),
+            header_end,
+            "the manifest is the last field of the header; anything after it is a lost field"
+        );
+        assert_eq!(
+            bytes[at - 1] as usize,
+            MANIFEST.len(),
+            "the manifest's own 7-bit length prefix has to land where the seed block ends"
+        );
+        assert_eq!(
+            bytes[at - 2],
+            0,
+            "the byte in front of the manifest is `noSpidersSeed`, which 1.4.6.2 added at 328"
+        );
     }
 
     /// Every field the server can change is written back where the reader found it.

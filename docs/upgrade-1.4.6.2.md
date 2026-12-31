@@ -45,15 +45,18 @@ mode, 163 is re-broadcast, 164 stores `PlatformUser` data on the player, and 165
 relay. Note that 163 carries the server's remote address and port, which is new multiplayer surface
 and pairs with the UPnP work below.
 
-### 3. The world file version, and a new world flag
+### 3. The world file version, and one new header field
 
 - `Terraria.IO/WorldFile.cs:1215` and `:1252` write `329` as the save version.
 - Loading refuses a file above 329 (`:200`, `:720`, `:3070`, `:3515`).
-- `SaveWorldFlags` writes `Main.skyblockWorld` among the world flags, and `Main.cs:349` declares it.
-  That is a new secret seed, so the flags section of the header grew by one bool.
+- Exactly one field appeared between 326 and 329: `noSpidersSeed`, written at `:1470` and read at
+  `:2557` behind `version >= 328`. It is a bool at the very end of the header's seed block, after
+  `noLightningSeed` and immediately before the generation manifest string.
 
-Our side: `crates/terrustia/src/world/wld.rs` (`MAX_VERSION = 326`), `world/wld_save.rs`
-(`SAVE_VERSION = 326`), `terrustia-proto/src/tile_entity.rs` (`CURRENT_FILE_VERSION = 326`).
+A correction to an earlier note in this file: `Main.skyblockWorld` (`:1290`, read at `:2070`) is
+gated on `version >= 302`, not new at 329, and this server already writes it. The header did not
+grow by a flag; it grew by one bool in the seed block, which is a different place and a different
+consequence: a save that omits it shifts the manifest and every byte the game reads after it.
 
 ### 4. Still unmeasured: field-level changes inside the 162 shared packets
 
@@ -72,9 +75,9 @@ that path is a disconnect). Send 163 at the point the vanilla server does, since
 release, and the only thing that must become strict is the handshake string.
 
 **WP2 - World files at 329.**
-Bump the three version constants, add the `skyblockWorld` flag to the header flags, and keep loading
-326 files (the loader is version-gated already). Add a round-trip test that a 326 file still loads
-and that a save writes 329.
+Bump the three version constants, add the `noSpidersSeed` bool to the seed block of a fresh header,
+and keep loading 326 files (the loader is version-gated already). Pin a save that writes 329 and a
+326 file that still loads.
 
 **WP3 - Field-level parity for the 162 shared packets.**
 Mechanical, evidence-producing pass: for each id, extract the vanilla read/write sequence from
@@ -120,6 +123,29 @@ Two things this package deliberately did not touch, and the audit now says so ou
 save-format constants (WP2) and field-level parity for the shared ids (WP3). `tools/packet_audit.py`
 checks 166 ids and lists 164 and 165 among the live ids with no implementation on either side, which
 is the truth rather than a claim of coverage.
+
+## What WP2 did (2026-12-31)
+
+1. `wld::MAX_VERSION` 326 → 329 and `wld_save::SAVE_VERSION` 326 → 329, both citing `:1215` and the
+   `:3515` refusal. `tile_entity::CURRENT_FILE_VERSION` follows them to 329.
+2. The one layout change is written: `w.bool(false)` for `noSpidersSeed`, in the seed block after
+   `noLightningSeed`, before the manifest. Nothing else in the header moved, which is why the byte
+   offsets the loader walks to — clock, moon, progression, rain, ores, scenery — stay valid, and why
+   a world loaded at 329 still patches correctly.
+3. The loader needed no new code. It skips the seed block and the manifest by design, so 326 and 329
+   files take the identical path; the ceiling was the only thing standing in the way.
+4. Tests: a generated world is written as 329; a file stamped 329 loads; a file stamped 326 still
+   loads; and one test walks the header tail backwards from the tile section's own pointer to check
+   that the manifest is the last field and that `noSpidersSeed` is the byte in front of it. That last
+   one is the only test here that can fail on a header that is one field short, which is the failure
+   this package could plausibly have introduced.
+5. End to end with the real binary: `-n` generated a world, the save on shutdown had version 329 on
+   disk, and starting again with `-w` loaded it and re-saved it at 329.
+
+Not done, and deliberately: the seed block's other values (vampire, infected, dual dungeons, the
+lightning pair) are still written as false, exactly as before. This server does not model secret
+seeds; a generated world is a plain one. Reading them would be WP3-shaped work with no behaviour
+behind it yet.
 
 ## What is verified today
 

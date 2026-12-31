@@ -194,3 +194,61 @@ connected to 127.0.0.1:7791
 El 163 va primero, mide 66 bytes (los campos de `NetMessage.cs:1772` con el nombre del host real), y
 el handshake continúa con normalidad hasta el mundo. Al cerrar con SIGTERM guardó el mundo en 167 ms.
 Queda en `/tmp/smoke329`, fuera del repositorio.
+
+### 2026-12-31: el formato de mundo también es 329 (WP2)
+
+El paquete 2 pedía tres cosas: subir las constantes, escribir el campo nuevo y no romper la lectura de
+mundos viejos. Antes de tocar nada se midió el cambio real en el código descompilado, y el resultado
+corrigió una nota anterior de este repositorio: `Main.skyblockWorld` **no** es nuevo de 1.4.6.2 — se
+escribe en `WorldFile.cs:1290` y se lee tras un `version >= 302` en `:2070`, o sea existe desde 1.4.4
+y este servidor ya lo emitía. El único campo que apareció entre 326 y 329 es `noSpidersSeed`: se
+escribe en `:1470`, se lee en `:2557` con guarda `version >= 328`, y va al final del bloque de
+semillas, justo antes del manifiesto de generación.
+
+Con eso claro, el cambio quedó en tres constantes y un byte:
+
+- `wld::MAX_VERSION` 326 → 329 y `wld_save::SAVE_VERSION` 326 → 329, con las citas de `:1215` (lo que
+  escribe 1.4.6.2) y `:3515` (lo que rechaza). `tile_entity::CURRENT_FILE_VERSION` los sigue a 329.
+- `wld_save` escribe `noSpidersSeed = false` entre `noLightningSeed` y el manifiesto. Es el único
+  cambio de forma; el resto del encabezado no se movió, así que los desplazamientos que el lector usa
+  para parchear (reloj, luna, progreso, lluvia, minerales, paisaje) siguen siendo válidos.
+- El lector no necesitó código nuevo: salta el bloque de semillas y el manifiesto por diseño, así que
+  un archivo 326 y uno 329 recorren el mismo camino. Lo único que estorbaba era el techo.
+
+La prueba que de verdad vigila esto no es «guarda y carga»: un encabezado al que le falta un campo
+delante del manifiesto se sigue leyendo, porque el lector no lo mira. Así que el test nuevo ancla en
+el puntero de la sección de tiles del propio archivo, camina hacia atrás y exige que el manifiesto sea
+lo último del encabezado y que `noSpidersSeed` sea el byte inmediatamente anterior. Si alguien pierde
+o añade un campo ahí, ese test falla y el resto no.
+
+Prueba de extremo a extremo con el binario, no solo tests:
+
+```
+$ ./target/debug/terrustia -n wp2 --headless -l 127.0.0.1:7795   # genera y guarda al cerrar
+  World saved (178 ms)
+$ python3 -c "...struct.unpack('<i', open('worlds/wp2.wld','rb').read(4))"
+329
+$ ./target/debug/terrustia -w worlds/wp2.wld --headless -l 127.0.0.1:7796
+  world       wp2 · 4200 × 1200 · crimson          # cargó, no lo rechazó
+$ # tras cerrar, el archivo vuelve a decir 329
+```
+
+De paso: el cartel de arranque seguía diciendo «Terraria 1.4.5.8 · protocol 329», que es una
+contradicción en la primera línea que ve el operador. Ahora dice `1.4.6.2`.
+
+Suites: `terrustia` lib 2507 pasan (3 nuevas), `terrustia-proto` 409, y las de integración
+`new_world_cli`, `resume_world_cli`, `world_switch` y `handshake` (18) siguen en verde.
+
+El commit existe («Write world files at 329», la cabeza de esta rama), pero **no está subido**: el
+push vuelve a fallar igual que ayer, `403 Permission to mecamawyz-crypto/mawrustia.git denied`, y la
+API de escritura (`POST /git/blobs`) responde `Resource not accessible by integration`. Sigue
+haciendo falta un token con escritura (ver la entrada del bloqueo). Como el requisito es no perder
+el trabajo aunque el remoto no esté disponible, la rama completa quedó además en un bundle fuera del
+repositorio:
+
+```
+$ git bundle create /workspace/mawrustia-chore-import-terrustia-base.bundle chore/import-terrustia-base
+```
+
+Se recupera con `git clone mawrustia-chore-import-terrustia-base.bundle` desde cualquier máquina.
+

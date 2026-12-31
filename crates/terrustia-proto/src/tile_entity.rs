@@ -29,8 +29,8 @@ use crate::{
 };
 
 /// The world-file version whose tile-entity layout this crate reads and writes by default. Real
-/// 1.4.5.8 writes 326; live network sends are always current, so they pass this.
-pub const CURRENT_FILE_VERSION: i32 = 326;
+/// 1.4.6.2 writes 329; live network sends are always current, so they pass this.
+pub const CURRENT_FILE_VERSION: i32 = 329;
 
 /// `TEDisplayDoll` began writing its pose byte at file version 307 and its third presence byte
 /// (`bitsByte3`, carrying the 9th equip/dye and the misc slot) at 308 — `TEDisplayDoll.ReadExtraData`.

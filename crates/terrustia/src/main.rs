@@ -880,10 +880,10 @@ impl Args {
 
 /// The version of the game this server speaks to.
 ///
-/// Both releases, in fact: 1.4.5.7 and 1.4.5.8 differ on the wire only in the number they announce
-/// and in four bytes at the end of packet 7, and refusing the older one would strand anybody who
-/// has not updated for no reason at all. See `id::SUPPORTED_RELEASES`.
-const GAME_VERSION: &str = "1.4.5.8";
+/// Three releases, in fact: 1.4.6.2 is the one it announces (release 329), and 1.4.5.7/1.4.5.8
+/// (325/326) are still accepted because refusing them would strand anybody who has not updated for
+/// no reason: nothing they parse changed between 326 and 329. See `id::SUPPORTED_RELEASES`.
+const GAME_VERSION: &str = "1.4.6.2";
 
 /// Every option `--help` lists: the flag spelling, what it does, and its default (empty for none).
 ///

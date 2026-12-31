@@ -17,16 +17,20 @@ below, since a client that cannot connect cannot exercise any of them.
       announced 329 or newer, gated on `Player::release`; 164 and 165 are dropped whole by the
       dispatch catch-all (framing is length-prefixed, so no desync); the audit table has a row for
       each. The handshake suite asserts both halves of the gate.
-- [ ] WP2, world files at 329: `wld::MAX_VERSION`, `wld_save::SAVE_VERSION` and
-      `tile_entity::CURRENT_FILE_VERSION` are still 326, and `skyblockWorld` is not in the header
-      flags yet. A 1.4.6.2 client's world file will be refused by name until this lands.
+- [x] WP2, world files at 329: `wld::MAX_VERSION`, `wld_save::SAVE_VERSION` and
+      `tile_entity::CURRENT_FILE_VERSION` are 329; a fresh header writes `noSpidersSeed`, the one
+      field 1.4.6.2 added (gated `version >= 328`, `WorldFile.cs:2557`), in the seed block before the
+      manifest; 326 files still load through the same walk, because the loader skips the seed block
+      and the manifest by design. A test walks the header tail backwards from the tile section's own
+      pointer so a header one field short fails loudly, and the binary was run end to end: generate,
+      save at 329, reload, save again.
 - [ ] WP3, field-level parity for the 162 shared ids.
 - [ ] WP4, reachable from outside the LAN: packet 163 still reports `port_mapped: None`.
 - [ ] WP5, the CMD interface.
 
 ## What v0.0.1 means
 
-A fully working, stable, production-usable, vanilla-identical replacement for the Terraria 1.4.5.8
+A fully working, stable, production-usable, vanilla-identical replacement for the Terraria 1.4.6.2
 dedicated server. There are two deliberate, documented exceptions. The first is worldgen: the
 remaining secret-seed generation-content differences and remaining micro-biomes are deferred to
 v0.0.2. The second is one place where vanilla is provably wrong: vanilla's liquid levelling rounds

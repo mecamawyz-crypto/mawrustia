@@ -47,8 +47,9 @@ What moved, beyond the number:
 
 - Three ids appended and nothing renumbered: 163 `ServerInfo` (server to client), 164
   `PlayerPlatformInfo` and 165 `CustomServerAck` (both client to server). 166 ids up to 165.
-- The world file version is 329 too, and the header flags grew `skyblockWorld`
-  (`WorldFile.cs:1215`, `Main.cs:349`).
+- The world file version is 329 too. Only one field was added on the way: `noSpidersSeed`, a bool
+  at the end of the header's seed block, gated `version >= 328` (`WorldFile.cs:2557`). Everything
+  before it is unchanged, so a 326 file and a 329 file differ by one byte in the header tail.
 - Field-level changes inside the 162 shared ids are **not** measured yet; that is work package 3.
 
 This server announces 329 and still accepts 325 and 326, because nothing those two releases parse
