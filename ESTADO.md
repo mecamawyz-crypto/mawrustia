@@ -80,8 +80,11 @@ python3 -m http.server 12000 --directory /workspace/mawrustia-entrega
   retransmite sin parsear; el 82 y el 85 quedan como huecos de comportamiento, no de formato. Falta
   mecanismos, jefes, tiendas.
 - **WP4 — alcanzable desde fuera de la LAN.** Pendiente: UPnP y el `port_mapped` del paquete 163.
-- **WP5 — interfaz CMD sencilla.** Pendiente de decidir qué significa «sencilla» (menú numerado,
-  salida en español, o ambas).
+- **WP5 — interfaz CMD sencilla. Hecha la primera pieza.** El menú de arranque (`menu.rs`) es
+  numerado, y en cuanto eliges arrancar cae al prompt pegajoso: es la tercera opción que se acordó
+  (menú que cae al prompt). `Enter` arranca; `--no-menu` lo salta; sin terminal no aparece nunca, así
+  que servicios, tuberías y tests arrancan como siempre. Las 18 órdenes, el autocompletado, el
+  historial y el asistente `--setup` ya estaban. Queda decidir si la salida debe ir en español.
 
 ## Qué sigue, en orden
 

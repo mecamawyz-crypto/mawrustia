@@ -8,6 +8,7 @@ use terrustia::{
     config::Config,
     console,
     game::{GameServer, ServerEvent, Stopped},
+    menu,
     net::listener,
     term::{self, Palette},
     world::{wld, worldgen},
@@ -191,6 +192,15 @@ async fn run(palette: Palette) -> Result<(), Box<dyn std::error::Error>> {
     // reached the `None` arm below on every boot and autosaved a fresh world over a real save.
     // Placed before the stage label so "loading world" and the match below cannot disagree.
     config.resume_from_save_target();
+
+    // Last chance to change where we are about to look, so it sits after every other layer has
+    // had its say — including the resume above, which is what the menu's own world line reports.
+    if menu::offered(args.headless, args.no_menu) {
+        match menu::run(&mut config, palette)? {
+            menu::Outcome::Start => {}
+            menu::Outcome::Quit => return Ok(()),
+        }
+    }
 
     let started = Instant::now();
     // One spinner covers the single slow step, generating or loading the world. It clears when the
@@ -806,6 +816,9 @@ struct Args {
     /// to act on it: the row said `off` and the only ways in were a config key and an environment
     /// variable, neither of which the card mentioned. Every other thing on that card has a flag.
     panel: bool,
+    /// Skip the start menu. The menu is already skipped when there is no terminal to show it on;
+    /// this is for the operator who has a terminal and does not want it.
+    no_menu: bool,
     help: bool,
 }
 
@@ -823,6 +836,7 @@ impl Args {
             setup: false,
             headless: false,
             panel: false,
+            no_menu: false,
             help: false,
         };
         let mut args = args.peekable();
@@ -852,6 +866,7 @@ impl Args {
                 "--setup" => parsed.setup = true,
                 "--headless" => parsed.headless = true,
                 "--panel" => parsed.panel = true,
+                "--no-menu" => parsed.no_menu = true,
                 "--save" => {
                     parsed.save = Some(args.next().ok_or("--save needs a path")?.into());
                 }
@@ -935,6 +950,11 @@ fn usage_options() -> &'static [(&'static str, &'static str, &'static str)] {
         (
             "    --headless",
             "Start and serve without the interactive console (for services)",
+            "",
+        ),
+        (
+            "    --no-menu",
+            "Skip the start menu and serve straight away",
             "",
         ),
         (

@@ -10,6 +10,7 @@ pub mod admin;
 pub mod config;
 pub mod console;
 pub mod game;
+pub mod menu;
 pub mod net;
 pub mod panel;
 pub mod safe_write;

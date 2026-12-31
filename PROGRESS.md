@@ -311,3 +311,27 @@ rama toca `.github/workflows/`, y sin ese scope GitHub rechaza el push aunque `C
 Queda una tarea de higiene: el PAT viajó por el chat, así que está escrito en el historial de la
 conversación. Hay que revocarlo y, para el siguiente push, crear otro y dejarlo como secreto
 `GITHUB_PAT`.
+
+### 2026-12-31 (quinta entrada): el menú de arranque
+
+WP5 quedó decidido como «menú que cae al prompt», y eso es lo que hay en `menu.rs`: cinco opciones
+(arrancar, servir un mundo de `worlds/`, generar uno nuevo, ver la configuración efectiva, salir),
+`Enter` para arrancar, y al elegir arrancar el menú desaparece y el prompt pegajoso toma el terminal.
+
+Tres cosas que costaron más de lo que parecía:
+
+1. **Dónde va.** Justo después de `resume_from_save_target` y antes de generar o cargar el mundo:
+   después de eso ya no se puede cambiar de mundo, y antes de eso la línea «world» del menú mentiría
+   sobre lo que se va a servir.
+2. **Elegir mundo mueve también el destino de guardado.** Cargar `A.wld` y autoguardar en `B.wld` es
+   exactamente cómo un servidor se come el mundo que nadie abrió. La opción 2 fija los dos.
+3. **Lectura del terminal.** La primera versión usaba `stdin` con búfer, y el menú se tragaba las
+   líneas que venían detrás: un `1` seguido de `stop` dejaba el `stop` dentro del búfer del menú y el
+   prompt no lo veía nunca. Ahora lee del dispositivo del terminal byte a byte. Queda un residuo que
+   no está en nuestra mano: si se pega texto, el salto de línea final llega mientras el terminal está
+   en modo cocido y la disciplina de línea se lo come antes de que exista el modo crudo del prompt. El
+   comando pegado se ve en el prompt, solo falta el Enter — visible, no silencioso. Está escrito en el
+   doc del módulo.
+
+Sin terminal no aparece nunca (`--headless`, `--no-menu`, stdin que no es TTY), así que los servicios,
+las tuberías y los tests arrancan como antes: los 2516 tests de la lib y los de CLI siguen verdes.

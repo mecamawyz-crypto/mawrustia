@@ -31,7 +31,10 @@ below, since a client that cannot connect cannot exercise any of them.
       design; 84 is relayed without being parsed; 82 and 85 are recorded as gaps, not mismatches. The
       rest are listed there under "not measured yet".
 - [ ] WP4, reachable from outside the LAN: packet 163 still reports `port_mapped: None`.
-- [ ] WP5, the CMD interface.
+- [ ] WP5, the CMD interface. The start menu is in (`menu.rs`, nine tests): numbered, `Enter`
+      starts, and it drops straight to the sticky prompt. `--no-menu` skips it and a non-terminal
+      stdin never sees it. The 18 commands, completion, history and the `--setup` wizard predate it.
+      Still open: whether the output should be in Spanish.
 
 ## What v0.0.1 means
 
