@@ -21,8 +21,8 @@ mal, que corregimos).
 ## Cómo recuperar todo si el sandbox desaparece
 
 El código vive en `https://github.com/mecamawyz-crypto/mawrustia`, rama
-`chore/import-terrustia-base`. **Mientras el push esté bloqueado** (ver más abajo), la copia buena es
-la carpeta de entrega, que se regenera con un comando:
+`chore/import-terrustia-base`, y ya está empujado. Además, la carpeta de entrega guarda una copia
+descargable, que se regenera con un comando:
 
 ```bash
 bash tools/export_delivery.sh          # o: just deliver
@@ -99,21 +99,17 @@ python3 -m http.server 12000 --directory /workspace/mawrustia-entrega
 - Los tests no se escriben contra nuestras propias suposiciones: el test del encabezado del mundo
   camina hacia atrás desde el puntero de la sección de tiles, para que falte un campo y falle.
 
-## El bloqueo del push (2026-12-31)
+## El push, resuelto (2026-12-31)
 
-`git push` responde `403 Permission to mecamawyz-crypto/mawrustia.git denied`, y la API de escritura
-`Resource not accessible by integration`. El token del entorno es un token de usuario de GitHub App
-(`ghu_`), sin `Contents: write` en la instalación. Para desbloquearlo, una de dos:
+Estuvo bloqueado un tiempo: el `GITHUB_TOKEN` del entorno es un token de usuario de GitHub App sin
+`Contents: write`, y no había ninguna instalación de esa App en la cuenta (`GET /user/installations`
+devolvía `total_count: 0`), así que no era algo que se arreglara desde `Settings → GitHub Apps`. La
+salida fue un PAT clásico con `repo` + `workflow` (la rama toca `.github/workflows/`, y sin ese scope
+GitHub rechaza el push aunque `Contents` esté bien).
 
-1. Dar a la App **Contents: write** y **Workflows: write** (la rama toca `.github/workflows/`).
-2. Poner un PAT clásico con `repo` + `workflow` en `GITHUB_TOKEN`.
-
-Mientras tanto, nada se pierde: los commits están en la rama local y la carpeta de entrega se
-regenera con
-
-```bash
-bash tools/export_delivery.sh
-```
+La rama `chore/import-terrustia-base` ya está en el remoto. El PAT que se usó quedó escrito en la
+conversación, así que hay que **revocarlo** en `https://github.com/settings/tokens` y, para el
+siguiente push, crear otro y meterlo como secreto `GITHUB_PAT` en vez de pegarlo en el chat.
 
 El repositorio de trabajo era un clon *shallow* y se hizo `git fetch --unshallow`, así que ahora la
 historia que lleva el bundle es la completa y se clona sin avisos.

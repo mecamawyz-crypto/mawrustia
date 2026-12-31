@@ -296,3 +296,18 @@ respaldo. Se arregló con `git fetch --unshallow` (la historia real son 11 commi
 creando el bundle con `--all`, que además incluye `HEAD` simbólico: sin eso, el clon salía en un
 `master` vacío. Las dos cosas se verificaron clonando de verdad y comparando el tarball contra
 `git ls-files`: ni un archivo de menos, ni uno de más.
+
+### 2026-12-31 (cuarta entrada): el código está en GitHub
+
+El push llevaba sesiones en 403. La causa no era la que suponía: el `GITHUB_TOKEN` del entorno es un
+token de usuario de una GitHub App, y `GET /user/installations` devuelve `total_count: 0` — no hay
+instalación ninguna que ajustar. Las cabeceras lo confirmaban: `x-oauth-scopes` vacío y
+`x-accepted-github-permissions: allows_permissionless_access=true`, es decir, un token que solo puede
+leer lo público. Cambiar permisos en `Settings → GitHub Apps` no habría servido de nada.
+
+Con un PAT clásico con `repo` y `workflow` la rama subió a la primera. `workflow` no es opcional: la
+rama toca `.github/workflows/`, y sin ese scope GitHub rechaza el push aunque `Contents` esté bien.
+
+Queda una tarea de higiene: el PAT viajó por el chat, así que está escrito en el historial de la
+conversación. Hay que revocarlo y, para el siguiente push, crear otro y dejarlo como secreto
+`GITHUB_PAT`.
