@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mawrustia — copia de entrega</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 2.5rem 1.25rem; background: #0f1218; color: #e7ecf3;
+         font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; letter-spacing: -.01em; }
+  .sub { color: #8b97a8; margin: 0 0 2rem; font-size: .95rem; }
+  ul { list-style: none; padding: 0; margin: 0 0 2rem; }
+  li { border-top: 1px solid #1e2530; padding: .85rem 0; }
+  li:last-child { border-bottom: 1px solid #1e2530; }
+  a { color: #6fb3ff; text-decoration: none; font-weight: 600; }
+  a:hover { text-decoration: underline; }
+  p.desc { margin: .2rem 0 0; color: #aab6c6; font-size: .92rem; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .87rem; }
+  pre { background: #151b24; border: 1px solid #1e2530; border-radius: 8px; padding: .9rem 1rem;
+        overflow-x: auto; color: #d7e0ec; }
+  h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: #7c8798;
+       margin: 2rem 0 .75rem; font-weight: 600; }
+</style>
+<main>
+  <h1>mawrustia</h1>
+  <p class="sub">Servidor de Terraria 1.4.6.2 (protocolo 329) escrito desde cero en Rust.
+     La rama, el commit y la fecha de esta copia están en
+     <a href="COMMIT">COMMIT</a>.</p>
+
+  <ul>
+    <li><a href="ESTADO.md">ESTADO.md</a>
+        <p class="desc">El punto de entrada: qué está hecho, qué sigue, cómo reanudar, y por qué el
+           push a GitHub está bloqueado.</p></li>
+    <li><a href="mawrustia.bundle">mawrustia.bundle</a>
+        <p class="desc">La historia completa de git en un archivo. Es la copia que permite seguir
+           commiteando: <code>git clone mawrustia.bundle mawrustia</code>.</p></li>
+    <li><a href="mawrustia-src.tar.gz">mawrustia-src.tar.gz</a>
+        <p class="desc">Los fuentes del último commit, sin <code>.git</code>, para leerlos o
+           compilarlos directamente.</p></li>
+    <li><a href="COMO-EMPEZAR.txt">COMO-EMPEZAR.txt</a>
+        <p class="desc">Los cuatro comandos que hacen falta, en texto plano.</p></li>
+    <li><a href="SHA256SUMS">SHA256SUMS</a>
+        <p class="desc">Para comprobar que la descarga llegó entera:
+           <code>sha256sum -c SHA256SUMS</code>.</p></li>
+  </ul>
+
+  <h2>Empezar</h2>
+  <pre>curl -O <span id="host">.</span>/mawrustia.bundle
+git clone mawrustia.bundle mawrustia &amp;&amp; cd mawrustia
+cat ESTADO.md</pre>
+  <script>document.getElementById('host').textContent = location.origin;</script>
+</main>
+</html>

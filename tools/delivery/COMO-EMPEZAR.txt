@@ -1,0 +1,45 @@
+mawrustia — copia de entrega
+============================
+
+Servidor de Terraria 1.4.6.2 (protocolo 329) escrito desde cero en Rust.
+La rama y el commit exactos están en el archivo COMMIT.
+
+Qué hay aquí
+------------
+ESTADO.md            El punto de entrada: qué está hecho, qué sigue, cómo reanudar.
+mawrustia.bundle     La historia completa de git en un archivo (~15 MB).
+mawrustia-src.tar.gz Los fuentes del último commit, sin .git.
+COMMIT               Rama, commit y fecha de esta copia.
+SHA256SUMS           Para comprobar que la descarga llegó entera.
+
+Cómo se usa
+-----------
+Con historia de git (recomendado, es lo que permite seguir commiteando):
+
+    git clone mawrustia.bundle mawrustia
+    cd mawrustia
+    git log --oneline | head
+    cat ESTADO.md
+
+Solo los fuentes, sin git:
+
+    tar xzf mawrustia-src.tar.gz
+    cd mawrustia-*/
+    cargo test -p terrustia-proto
+
+Comprobar la descarga:
+
+    sha256sum -c SHA256SUMS
+
+Se regenera entera con `bash tools/export_delivery.sh` (o `just deliver`) desde
+el repositorio; reemplaza el contenido de esta carpeta y nada más.
+
+Cuando el push a GitHub funcione, esta carpeta deja de ser necesaria:
+la rama se empuja tal cual y el bundle queda como respaldo.
+
+Estado en una línea
+-------------------
+WP1 (hablar 329) y WP2 (archivos de mundo en 329) están hechos y verificados;
+WP3 (paridad de campos id por id) tiene hecho el camino de entrada, 11 ids;
+WP4 (UPnP) y WP5 (interfaz CMD) están pendientes. El push a GitHub está
+bloqueado por permisos del token (403), no por el repositorio.

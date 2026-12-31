@@ -273,6 +273,12 @@ spawn-reach-update:
 check-dead-writes:
     cargo run -q -p terrustia-codegen --bin deadwrite
 
+# Rebuild the offline delivery folder: full git history as a bundle, the sources as a tarball,
+# ESTADO.md, the checksums, and a page to download them from. It exists because a sandbox is not
+# permanent and the push to GitHub can be refused for reasons outside this repository's control.
+deliver DIR="/workspace/mawrustia-entrega":
+    bash tools/export_delivery.sh "{{DIR}}"
+
 # AGENTS.md rule 2 makes every transcription cite its source, so the tree holds thousands of
 # `NPC.cs:12345` references - the recipe prints the live count, because every figure written down
 # here has gone stale (this line said ~1900 against an actual 3,848).
