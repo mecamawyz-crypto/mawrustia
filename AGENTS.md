@@ -217,5 +217,9 @@ therefore: **an advance that is not written down and pushed does not exist.**
   full-history bundle, the sources and the checksums to `/workspace/mawrustia-entrega/`, which is
   what a later session restores from. A bundle is only a backup if `git clone` of it works, so check
   that once in a while, and create it with `--all` so `HEAD` comes along.
+- `crates/terrustia/tests/panel.rs` serves real assets from `crates/terrustia/web-panel/dist`, which
+  is git-ignored and therefore empty in a fresh clone: two of its ten tests fail with "panel assets
+  not built" until you run `npm install && npm run build` in `crates/terrustia/web-panel` (the
+  justfile uses bun, npm works the same). That is a missing build step, not a broken test.
 - Never commit build output, `*.wld` worlds, captured logs, or credentials. `reference/` holds the
   non-source material (the official Windows server binary and the zip the tree was imported from).
