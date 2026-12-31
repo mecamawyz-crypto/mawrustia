@@ -369,3 +369,21 @@ y el 60 acepta índices de NPC hasta 255 donde vanilla expulsa al que manda si p
 Tests nuevos: `only_the_two_relayed_misc_data_actions_reach_other_players` (integración, dos
 clientes), y dos unitarios sobre el tope de la lista de buffs. Suite completa en verde: 2518 de lib,
 152 de gameplay.
+
+### 2026-12-31 (séptima entrada): invocaciones, pilares y lunas
+
+Seis ids más (61, 101, 102, 103, 104, 105), cuarenta y nueve en total, y esta vez nada que arreglar:
+cinco coinciden tal cual y el sexto no está implementado. Lo que sí salió de leerlos es una trampa
+para el futuro: **el 104 (tiendas) escribe la cantidad como `float` y su propio lector la lee como
+`short`** (`NetMessage.cs:1473` contra `MessageBuffer.cs:4087`). Las dos no pueden tener razón a la
+vez, y el lector es el que corre en el cliente de verdad, así que el día que haya tiendas hay que
+seguir el lector y dejar anotada la discrepancia en vez de copiar el escritor porque "parece el lado
+del envío".
+
+Del resto, lo que merece recordarse: el 61 lleva dos vocabularios en el mismo `short` (tipo de NPC si
+es positivo, código de evento si es negativo; -4 luna de calabazas, -5 luna de escarcha, -6 eclipse,
+-7 invasión marciana, -10 luna de sangre, -11 y -17 los dos libros de combate) y los cuatro `ushort`
+del 101 van en orden solar/vórtice/nebula/estelar, no por id. El 103 manda también el máximo del
+contador (3600) en cada envío, así que el cliente no necesita saberlo.
+
+Sin cambios de código, así que la suite sigue igual: 2518 de lib y 152 de gameplay, en verde.

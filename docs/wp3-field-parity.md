@@ -210,10 +210,49 @@ the *bound* was wrong in a way that could hurt other players.
   which is more lenient for indices 200-255 — the housing code then finds no such NPC and returns, so
   nothing happens. Recorded as leniency, not a mismatch.
 
+## The summons and lunar family (2026-12-31)
+
+Six ids, five of which match without a change. The sixth is not implemented at all, and reading it
+turned up an inconsistency inside vanilla itself that is worth writing down before anybody copies the
+wrong half of it.
+
+| id | name | vanilla | ours | verdict |
+|---|---|---|---|---|
+| 61 | `SpawnBossUseLicenseStartEvent` | `NetMessage.cs:1133`, `MessageBuffer.cs:3089` | `dispatch.rs:2036` | match |
+| 101 | `UpdateTowerShieldStrengths` | `NetMessage.cs:1454` | `systems.rs:6850` | match |
+| 102 | `NebulaLevelupRequest` | `NetMessage.cs:1460`, `MessageBuffer.cs:4017` | `dispatch.rs:3070` | match |
+| 103 | `MoonlordHorror` | `NetMessage.cs:1466` | `systems.rs:6875` | match |
+| 104 | `ShopOverride` | `NetMessage.cs:1470`, `MessageBuffer.cs:4084` | not sent | gap: no shops yet |
+| 105 | `GemLockToggle` | `NetMessage.cs:1478` | `dispatch.rs:3398` | match |
+
+- **61 is `short` player, `short` what**, and the second field carries two different vocabularies:
+  a non-negative NPC type (a summon item), or a negative event code. Vanilla's own reader lists them
+  inline (`MessageBuffer.cs:3089-3130`): `-4` pumpkin moon, `-5` frost moon, `-6` solar eclipse,
+  `-7` martian invasion, `-10` blood moon, `-11` and `-17` the two Combat Books. Ours handles all of
+  those and, like vanilla, only lets the moons rise at night and the eclipse by day, and refuses a
+  blood moon twice in one night.
+- **101 is four `ushort`s** and the order is not alphabetical or by id: solar, vortex, nebula,
+  stardust. Our `lunar::PILLARS` is that exact order, which is why `tower_shield_frame` can just walk
+  the array. It is also sent unasked in the join loop (`MessageBuffer.cs:869`), not only on change.
+- **102 is `byte`, `ushort`, `Vector2`** — the vector is two `float`s, and the level byte is
+  overwritten with `whoAmI` before the relay (`MessageBuffer.cs:4022-4027`). Ours rewrites it too.
+- **103 is two `int`s**: the maximum countdown, then the current one. The maximum is
+  `NPC.MaxMoonLordCountdown` (`NPC.cs:6096`), 3600, which is what `lunar::MOON_LORD_COUNTDOWN` holds.
+  Note the packet carries the maximum every time, so a client does not have to know it.
+- **104 is the one gap.** Nothing in our server sends it, because shops are not implemented yet.
+  Reading it also shows why it deserves care when they are: the writer writes the stack as a
+  **`float`** (`NetMessage.cs:1473`, `writer.Write(((short)number3 < 0) ? 0f : number3)`) while the
+  reader reads it as a **`short`** (`MessageBuffer.cs:4087`). The two cannot both be right, and the
+  reader is what a real client runs, so a shop implementation should follow the reader and note the
+  disagreement rather than copy the writer because it is the one that looks like the "send" side.
+- **105 is `short` x, `short` y, `byte` bool** — `writer.Write(number3 == 1f)`, a comparison, so the
+  bool is not "locked" but "the client's `number3` was exactly 1". Ours reads a `bool` and then does
+  the work on the tile, which is what `WorldGen.ToggleGemLock` does with it.
+
 ## Not measured yet
 
-Everything else, which is the larger half: NPC chatter and shops (56, 71, 104), events and bosses
-(61, 101-105), the remaining projectile ids (29, 42), and the shop/travel/party ids.
+Everything else, which is the larger half: NPC chatter and shops (56, 71), the remaining projectile
+ids (29, 42), and the shop/travel/party ids.
 The 1.4.6.2-only ids are not in that list because WP1 already recorded them, in
 `docs/upgrade-1.4.6.2.md`.
 

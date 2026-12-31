@@ -24,15 +24,16 @@ below, since a client that cannot connect cannot exercise any of them.
       and the manifest by design. A test walks the header tail backwards from the tile section's own
       pointer so a header one field short fails loudly, and the binary was run end to end: generate,
       save at 329, reload, save again.
-- [ ] WP3, field-level parity for the 162 shared ids. Forty-three are compared field by field and
+- [ ] WP3, field-level parity for the 162 shared ids. Forty-nine are compared field by field and
       recorded in `docs/wp3-field-parity.md`: the join path (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16), the
       tile/NPC/projectile families (17, 18, 19, 20, 21, 22, 23, 27, 28), the chest/sign family (31, 32,
       33, 34, 46, 47, 48, 80, 81, 82, 84, 85), the password/zone/misc-data family (36, 37, 38, 39, 40,
-      51, 52, 53) and the rotation/buff family (41, 50, 60). Thirty-eight match; 13 is parsed only in
-      part by design; 84 is relayed without being parsed; 82 and 85 are recorded as gaps. Two were real
-      bugs of ours and are fixed: 51 relayed actions vanilla never relays (with whatever player index
-      the client claimed), and 50 relayed an unbounded buff list, which is an out-of-range write in
-      every other client. The rest are listed there under "not measured yet".
+      51, 52, 53), the rotation/buff family (41, 50, 60) and the summons/lunar family (61, 101, 102,
+      103, 104, 105). Forty-four match; 13 is parsed only in part by design; 84 is relayed without
+      being parsed; 82, 85 and 104 (shops, not implemented) are recorded as gaps. Two were real bugs of
+      ours and are fixed: 51 relayed actions vanilla never relays (with whatever player index the
+      client claimed), and 50 relayed an unbounded buff list, which is an out-of-range write in every
+      other client. The rest are listed there under "not measured yet".
 - [ ] WP4, reachable from outside the LAN: packet 163 still reports `port_mapped: None`.
 - [ ] WP5, the CMD interface. The start menu is in (`menu.rs`, nine tests): numbered, `Enter`
       starts, and it drops straight to the sticky prompt. `--no-menu` skips it and a non-terminal
