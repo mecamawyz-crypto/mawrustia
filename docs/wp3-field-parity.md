@@ -92,11 +92,46 @@ The ones where reading the writer paid for itself:
   earlier releases. This is the one shape change in the family that is genuinely new in 1.4.6.2, and
   our encoder already spoke it.
 
+## The chest and sign family (2026-12-31)
+
+| id | name | vanilla | ours | verdict |
+|---|---|---|---|---|
+| 31 | `RequestChestOpen` | `NetMessage.cs:918` | `objects.rs::RequestChestOpen` | match |
+| 32 | `SyncChestItem` | `NetMessage.cs:922` | `objects.rs::SyncChestItem` | match |
+| 33 | `SyncPlayerChest` | `NetMessage.cs:937` | `objects.rs::SyncPlayerChest` | match |
+| 34 | `ChestUpdates` | `NetMessage.cs:971` | `dispatch.rs:4770` | match, fifth field ignored on purpose |
+| 46 | `RequestSign` | `NetMessage.cs:1034` | `objects.rs::RequestSign` | match |
+| 47 | `ReadSign` | `NetMessage.cs:1038` | `objects.rs::SignText` | match |
+| 48 | `LiquidUpdate` | `NetMessage.cs:1046` | `dispatch.rs:5265` | match |
+| 80 | `SyncPlayerChestIndex` | `NetMessage.cs:1238` | `objects.rs::SyncPlayerChestIndex` | match |
+| 81 | `CombatTextInt` | `NetMessage.cs:1242` | `systems.rs:2397` | match |
+| 82 | `NetModules` | `MessageBuffer.cs:3605`, no writer case | not handled | gap, cosmetic only |
+| 84 | `PlayerStealth` | `NetMessage.cs:1262` | relayed, `dispatch.rs:153` | layout matches, not parsed |
+| 85 | `QuickStackChests` | `NetMessage.cs:1270` | client sends it, server ignores it | gap |
+
+- **32** writes `stack`, then `prefix`, then `type` — the opposite order from the equipment packet
+  `5` and the player-inventory packet `9`, which both lead with the type. Copying either of those
+  layouts here puts the type where the stack should be.
+- **33**'s length byte has three meanings, not two: `0` means no name field follows at all, `255`
+  means the chest has no name *or* a name too long to send, and `1..=20` means a string follows —
+  which then carries its own 7-bit length, so the byte is redundant but mandatory. Our encoder
+  writes `0` where vanilla writes `255` when the name is too long; `MessageBuffer.cs:2266-2276`
+  treats both as "no name", so the client sees the same thing.
+- **34**'s fifth `short` is the chest index on the way out, and the server throws it away on the way
+  in (`MessageBuffer.cs:2335`, `num21 = 0`). Ignoring it inbound is therefore not leniency, it is
+  what vanilla does.
+- **82** has no writer case in `NetMessage.cs` at all, so a server never sends it; what it carries
+  inbound is `NetParticlesModule` (`ParticleOrchestrator.cs:62`), i.e. particles. Dropping it costs
+  cosmetics and nothing else.
+- **85** changes shape by direction: server to client it writes the blocked-chest list, client to
+  server it writes inventory slots and a trailing byte. Our client sends it and our server ignores
+  it, so quick-stack currently does nothing. That is a gap in behaviour, not a layout mismatch.
+
 ## Not measured yet
 
-Everything else, which is the larger half: the chest and sign families (31-34, 80-85), wiring and
-mechanisms (36-40, 51-53), buffs and life (41, 50, 60), NPC chatter and shops (56, 71, 104), events
-and bosses (61, 101-105), the remaining projectile ids (29, 42, 82), and the shop/travel/party ids.
+Everything else, which is the larger half: wiring and mechanisms (36-40, 51-53), buffs and life
+(41, 50, 60), NPC chatter and shops (56, 71, 104), events and bosses (61, 101-105), the remaining
+projectile ids (29, 42), and the shop/travel/party ids.
 The 1.4.6.2-only ids are not in that list because WP1 already recorded them, in
 `docs/upgrade-1.4.6.2.md`.
 

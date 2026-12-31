@@ -24,11 +24,12 @@ below, since a client that cannot connect cannot exercise any of them.
       and the manifest by design. A test walks the header tail backwards from the tile section's own
       pointer so a header one field short fails loudly, and the binary was run end to end: generate,
       save at 329, reload, save again.
-- [ ] WP3, field-level parity for the 162 shared ids. Twenty are compared field by field and
-      recorded in `docs/wp3-field-parity.md`: the join path (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16) and
-      the tile, NPC and projectile families (17, 18, 19, 20, 21, 22, 23, 27, 28). Nineteen match; 13
-      is parsed only in part by design, because its trailing blocks are relayed verbatim. The rest
-      are listed there under "not measured yet".
+- [ ] WP3, field-level parity for the 162 shared ids. Thirty-two are compared field by field and
+      recorded in `docs/wp3-field-parity.md`: the join path (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16), the
+      tile/NPC/projectile families (17, 18, 19, 20, 21, 22, 23, 27, 28) and the chest/sign family (31,
+      32, 33, 34, 46, 47, 48, 80, 81, 82, 84, 85). Twenty-eight match; 13 is parsed only in part by
+      design; 84 is relayed without being parsed; 82 and 85 are recorded as gaps, not mismatches. The
+      rest are listed there under "not measured yet".
 - [ ] WP4, reachable from outside the LAN: packet 163 still reports `port_mapped: None`.
 - [ ] WP5, the CMD interface.
 
