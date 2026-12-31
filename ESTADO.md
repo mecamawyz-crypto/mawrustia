@@ -73,12 +73,15 @@ python3 -m http.server 12000 --directory /workspace/mawrustia-entrega
 - **WP2 — archivos de mundo en 329. Hecho.** `MAX_VERSION`, `SAVE_VERSION` y
   `CURRENT_FILE_VERSION` a 329; se escribe `noSpidersSeed` (nuevo en 328). Verificado con el binario:
   genera, guarda en 329, recarga y vuelve a guardar.
-- **WP3 — paridad de campos de los 162 ids compartidos. En curso.** Treinta y dos comprobados campo
+- **WP3 — paridad de campos de los 162 ids compartidos. En curso.** Cuarenta y tres comprobados campo
   a campo: el camino de entrada (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16), las familias de tiles, NPC y
-  proyectiles (17, 18, 19, 20, 21, 22, 23, 27, 28) y la de cofres y letreros (31, 32, 33, 34, 46, 47,
-  48, 80, 81, 82, 84, 85). Veintiocho coinciden; el 13 se parsea solo en parte a propósito; el 84 se
-  retransmite sin parsear; el 82 y el 85 quedan como huecos de comportamiento, no de formato. Falta
-  mecanismos, jefes, tiendas.
+  proyectiles (17, 18, 19, 20, 21, 22, 23, 27, 28), la de cofres y letreros (31, 32, 33, 34, 46, 47,
+  48, 80, 81, 82, 84, 85), la de contraseña, zonas y trabajos sueltos (36, 37, 38, 39, 40, 51, 52, 53)
+  y la de rotación y buffs (41, 50, 60). Treinta y ocho coinciden; el 13 se parsea solo en parte a
+  propósito; el 84 se retransmite sin parsear; el 82 y el 85 quedan como huecos de comportamiento.
+  Dos eran fallos reales nuestros y están arreglados: el 51 retransmitía acciones que vanilla nunca
+  reenvía (y con el índice de jugador que el cliente dijera), y el 50 reenviaba la lista de buffs sin
+  tope, que es una escritura fuera de rango en el cliente de los demás. Falta jefes y tiendas.
 - **WP4 — alcanzable desde fuera de la LAN.** Pendiente: UPnP y el `port_mapped` del paquete 163.
 - **WP5 — interfaz CMD sencilla. Hecha la primera pieza.** El menú de arranque (`menu.rs`) es
   numerado, y en cuanto eliges arrancar cae al prompt pegajoso: es la tercera opción que se acordó

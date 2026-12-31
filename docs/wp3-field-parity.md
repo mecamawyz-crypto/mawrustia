@@ -127,11 +127,93 @@ The ones where reading the writer paid for itself:
   server it writes inventory slots and a trailing byte. Our client sends it and our server ignores
   it, so quick-stack currently does nothing. That is a gap in behaviour, not a layout mismatch.
 
+## The password, zone and misc-data family (2026-12-31)
+
+Eight ids, and the first thing the list shows is that the name of the group is a guess: 36-40 and
+51-53 are not "wiring and mechanisms" as a block, they are the password handshake, a player's
+biome flags, an item reservation being let go, which NPC a player is talking to, and one packet
+(51) that carries eight unrelated odd jobs.
+
+| id | name | vanilla | ours | verdict |
+|---|---|---|---|---|
+| 36 | `SyncPlayerZone` | `NetMessage.cs:991`, `MessageBuffer.cs:2520` | `dispatch.rs:1542`, relay `:1546` | match, relayed |
+| 37 | `RequestPassword` | no writer case, `MessageBuffer.cs:2545` | `dispatch.rs:345` | match, empty payload |
+| 38 | `SendPassword` | `NetMessage.cs:1003`, `MessageBuffer.cs:2558` | `dispatch.rs:399` | match |
+| 39 | `ReleaseItemOwnership` | `NetMessage.cs:1006`, `MessageBuffer.cs:2572` | `dispatch.rs:2921` | match |
+| 40 | `SyncTalkNPC` | `NetMessage.cs:1010`, `MessageBuffer.cs:2596` | `dispatch.rs:1806` | match, relayed |
+| 51 | `MiscDataSync` | `NetMessage.cs:1069`, `MessageBuffer.cs:2824` | `dispatch.rs:5453` | layout match; relay fixed, see below |
+| 52 | `LockAndUnlock` | `NetMessage.cs:1073`, `MessageBuffer.cs:2891` | `dispatch.rs:4950` | match; no follow-up tile square |
+| 53 | `AddNPCBuff` | `NetMessage.cs:1078` | `dispatch.rs:4136` | match |
+
+- **53 writes the buff type as a `ushort`**, two bytes, where packet 50 (`AddPlayerBuff`) writes it
+  as a single byte. Ours already had it right, which is worth recording precisely because the
+  neighbouring packet teaches the wrong width: `AddNpcBuff::decode` reads `u16`.
+- **37 has no writer case at all.** A server never sends a body with it, and vanilla's reader reads
+  nothing (`MessageBuffer.cs:2545-2556` only sets `ServerHasPassword` and changes menu state). Ours
+  sends `packets::empty`, which is what the shape says.
+- **38 is one string and nothing else** — a 7-bit length and the bytes, compared against
+  `Netplay.ServerPassword` (`MessageBuffer.cs:2558-2570`). Ours reads exactly one string and compares
+  it in constant time (`admin::constant_time_eq`), and never logs the offered value.
+- **39 is `short` item index then a `bool`**, the bool being `forceAssignToServer`
+  (`MessageBuffer.cs:2572-2595`). We read both and then check that the releaser is the holder, which
+  vanilla also does — by comparing `playerIndexTheItemIsReservedFor` with `whoAmI`, not with the
+  sender's claim.
+- **40's player byte is overwritten with `whoAmI` before the relay** (`MessageBuffer.cs:2601-2603`),
+  so the client cannot say "player 5 is now talking to NPC 12". Ours relays through
+  `relay_player_packet`, which rewrites the owner byte the same way.
+- **51 was the one real divergence, and it was ours.** Vanilla's eight actions split three ways: four
+  are server-side work (1 spawns Skeletron, 3 and 6 are the sundial and moondial, 5 is a bestiary
+  kill), two are client-side work that is never relayed (4 is a mimic's smoke, and there is no 7, 8
+  or 9), and exactly **two are relayed** — action 2, the sound of a swing, and action 10, a cake
+  being freed. Ours relayed *everything* it did not recognise, verbatim, including the player byte
+  the client claimed: a modified client could make every other player hear a swing at somebody
+  else's feet, and could forward arbitrary bytes to every other client through an id we accept.
+  Fixed: action 2 relays with the sender's slot, action 10 relays with the player byte forced to
+  zero exactly as `MessageBuffer.cs:2872-2878` does, and nothing else is forwarded. The test is
+  `only_the_two_relayed_misc_data_actions_reach_other_players` in `tests/gameplay.rs`.
+- **52 is relayed verbatim**, which is right: its writer has no player byte at all
+  (`NetMessage.cs:1073-1077`), so the relayed bytes are the received bytes. Vanilla additionally
+  sends a 2x2 tile square after it (`MessageBuffer.cs:2903-2906`); we do not. The relayed 52 makes
+  every other client run the same `UnlockDoor`/`Unlock` locally, so the square is a correction for
+  clients that were already out of step — recorded as a divergence rather than claimed as a match.
+- **36's `zone5[0]` edge spawns faelings** on vanilla (`MessageBuffer.cs:2532-2535`,
+  `NPC.Spawner.SpawnFaelings`). We do not implement that spawner at all, so a player walking into
+  the Hallow does not get the pixie escort. A spawner gap, not a layout one.
+
+## The rotation and buffs family (2026-12-31)
+
+Three ids, and the middle one is the only packet in this file so far where the *shape* was right and
+the *bound* was wrong in a way that could hurt other players.
+
+| id | name | vanilla | ours | verdict |
+|---|---|---|---|---|
+| 41 | `ItemRotationAndAnimation` | `NetMessage.cs:1014`, `MessageBuffer.cs:2611` | relayed, `dispatch.rs:149` | match, relayed |
+| 50 | `PlayerBuffs` | `NetMessage.cs:1055`, `MessageBuffer.cs:2796` | `dispatch.rs:1508` | match; now rebuilt and bounded |
+| 60 | `Unknown60` (ours: `NPC_HOME`) | `NetMessage.cs:1127`, `MessageBuffer.cs:3044` | `dispatch.rs:1413` | match |
+
+- **41 is `byte`, `float`, `short`, `short`** — the rotation is a `Single`, not a scaled short, and it
+  sits between two integer fields that are half its width. Relayed with the owner byte rewritten,
+  which is also what vanilla does (`MessageBuffer.cs:2613-2617`); the receiving client then recomputes
+  `channel` and `reuseDelay` from its own copy of the held item, so nothing else needs to be sent.
+- **50 is a run of `ushort` ids ended by a zero**, not a count and not a fixed array, and a player has
+  **44** slots (`Player.cs:1525`), not the 20 an NPC has (`NPC.cs:6254`). Vanilla's reader writes into
+  `buffType[num209]` without looking at the array length (`MessageBuffer.cs:2796-2822`), so a client
+  that sends sixty entries is not disagreeing about buffs: it is an out-of-range write inside every
+  other client that reads the relay. Ours used to forward the list exactly as received. It is now
+  parsed, cut at 44, and rebuilt with exactly one terminator; a list that arrives without its
+  terminator is a truncated packet and is ignored rather than allowed to empty a player's buffs.
+  Tests: `a_buff_list_longer_than_a_client_can_hold_is_truncated_before_it_is_relayed` and
+  `a_buff_list_without_its_terminator_is_ignored_rather_than_obeyed`.
+- **60 is `short` npc, `short` x, `short` y, `byte` kind** (1 is "kick out", anything else is "this
+  room is yours"). Vanilla boots the sender outright when the npc index is past `Main.maxNPCs`
+  (`MessageBuffer.cs:3049-3053`, `Net.CheatingInvalid`); ours rejects only what does not fit a `u8`,
+  which is more lenient for indices 200-255 — the housing code then finds no such NPC and returns, so
+  nothing happens. Recorded as leniency, not a mismatch.
+
 ## Not measured yet
 
-Everything else, which is the larger half: wiring and mechanisms (36-40, 51-53), buffs and life
-(41, 50, 60), NPC chatter and shops (56, 71, 104), events and bosses (61, 101-105), the remaining
-projectile ids (29, 42), and the shop/travel/party ids.
+Everything else, which is the larger half: NPC chatter and shops (56, 71, 104), events and bosses
+(61, 101-105), the remaining projectile ids (29, 42), and the shop/travel/party ids.
 The 1.4.6.2-only ids are not in that list because WP1 already recorded them, in
 `docs/upgrade-1.4.6.2.md`.
 

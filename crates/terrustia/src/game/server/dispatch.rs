@@ -1503,14 +1503,57 @@ impl GameServer {
         Ok(())
     }
 
+    /// `Player.maxBuffs` (`Player.cs:1525`): buffs and debuffs together, which is what one client
+    /// has room to store.
+    const PLAYER_MAX_BUFFS: usize = 44;
+
+    /// Packet 50: one player's whole buff list, as a run of `ushort` ids ended by a zero.
+    ///
+    /// Rebuilt rather than forwarded. Vanilla's reader writes each entry into `buffType[num209]`
+    /// with no bound check of its own (`MessageBuffer.cs:2796-2822`) and a player has
+    /// `maxBuffs = 44` slots (`Player.cs:1525`), so a longer list is not a disagreement about
+    /// buffs — it is an out-of-range write in every other client that reads it, which one client
+    /// could use to disconnect everybody. A list that ends without its zero is a truncated
+    /// packet; vanilla would throw mid-read, so it is ignored here rather than allowed to wipe the
+    /// buffs a player already has.
     fn on_buffs(&mut self, slot: u8, payload: &[u8]) -> terrustia_proto::Result<()> {
+        let mut r = PacketReader::new(payload);
+        // The player the client names is ignored in favour of the connection it came in on.
+        let _claimed = r.u8()?;
+        let mut buffs: Vec<u16> = Vec::new();
+        let mut ended = false;
+        loop {
+            let Ok(kind) = r.u16() else { break };
+            if kind == 0 {
+                ended = true;
+                break;
+            }
+            if buffs.len() == Self::PLAYER_MAX_BUFFS {
+                debug!(slot, "a buff list longer than a player has slots; truncating it");
+                ended = true;
+                break;
+            }
+            buffs.push(kind);
+        }
+        if !ended {
+            debug!(slot, "a buff list with no terminator; ignoring it");
+            return Ok(());
+        }
+        let mut body = Vec::with_capacity(1 + buffs.len() * 2 + 2);
+        body.push(slot);
+        for kind in &buffs {
+            body.extend_from_slice(&kind.to_le_bytes());
+        }
+        body.extend_from_slice(&0u16.to_le_bytes());
         if let Some(player) = self.player_mut(slot) {
-            player.buffs = Some(Bytes::copy_from_slice(payload));
+            player.buffs = Some(Bytes::copy_from_slice(&body));
         }
         // One of the buffs in there is a term of `Player.RecalculateLuck` (`stinky`), so a buff
         // list arriving can change this player's luck without any packet 134 following it.
         self.refresh_luck(slot);
-        self.relay_player_packet(slot, id::PLAYER_BUFFS, payload)
+        let frame = packets::rewrite_owner(id::PLAYER_BUFFS, &body, slot)?;
+        self.broadcast(frame, Some(slot));
+        Ok(())
     }
 
     /// Packet 55: a PvP-flagged player's own hit spreads a buff onto another PvP-flagged player.
@@ -5460,13 +5503,24 @@ impl GameServer {
         let action = r.u8()?;
         match action {
             1 => self.summon_skeletron(),
+            // The sound of a swing: the only action vanilla relays, and it relays it with the
+            // sender's own index rather than the one the packet named (`MessageBuffer.cs:2836-2845`),
+            // which is why the claimed byte above is thrown away instead of forwarded.
+            2 => self.relay_player_packet(slot, id::MISC_DATA_SYNC, payload)?,
             // A sundial or a moondial skipping to the next morning or evening.
             3 => self.skip_to(true),
             6 => self.skip_to(false),
-            other => {
-                debug!(slot, action = other, "ignoring a misc-data action");
-                self.broadcast(packets::verbatim(id::MISC_DATA_SYNC, payload)?, Some(slot));
+            // A cake being freed for everyone. Vanilla relays this one with the player byte forced
+            // to zero (`MessageBuffer.cs:2872-2878`) — it is the cake's state, not anybody's.
+            10 => {
+                let mut w = terrustia_proto::PacketWriter::new(id::MISC_DATA_SYNC);
+                w.u8(0).u8(10);
+                self.broadcast(w.finish()?, Some(slot));
             }
+            // 4 (a mimic's smoke) and 5 (a bestiary kill) are done by each side from its own copy
+            // and never relayed, and anything else is not vanilla's to relay either: passing it on
+            // would only forward whatever a modified client felt like sending.
+            other => debug!(slot, action = other, "ignoring a misc-data action"),
         }
         Ok(())
     }
@@ -8132,6 +8186,80 @@ mod player_luck {
         // ...and it comes back when the buff runs out.
         server.handle_packet(0, frame(id::PLAYER_BUFFS, &buff_packet(0, &[])));
         assert!((server.player(0).expect("seated").luck - clean).abs() < 1e-5);
+    }
+
+    /// A client cannot make everybody else's reader run off the end of its own `buffType`: the
+    /// list is cut to the 44 slots a client has (`Player.cs:1525`) before it is relayed.
+    #[test]
+    fn a_buff_list_longer_than_a_client_can_hold_is_truncated_before_it_is_relayed() {
+        let mut server = GameServer::new(
+            Config::default(),
+            crate::world::World::empty(400, 300, "buff bound probe"),
+        );
+        let _rx0 = connect(&mut server, 0);
+        let mut rx1 = connect(&mut server, 1);
+
+        let ids: Vec<u16> = (1..=60).collect();
+        server.handle_packet(0, frame(id::PLAYER_BUFFS, &buff_packet(0, &ids)));
+
+        let mut relayed = None;
+        while let Ok(f) = rx1.try_recv() {
+            if f.get(2) == Some(&id::PLAYER_BUFFS) {
+                relayed = Some(f);
+            }
+        }
+        let relayed = relayed.expect("the list was not relayed at all");
+        // Two length bytes, the id, then the body this test is about.
+        let body = &relayed[3..];
+        assert_eq!(body[0], 0, "the owner byte is the sender's slot");
+        assert_eq!(
+            body.len(),
+            1 + 44 * 2 + 2,
+            "a relayed list has to fit a client's own 44 slots and end in a zero"
+        );
+        assert_eq!(&body[body.len() - 2..], &[0, 0], "the terminator is missing");
+        assert_eq!(&body[1..3], &1u16.to_le_bytes(), "the first buff is not the first sent");
+        assert_eq!(
+            &body[87..89],
+            &44u16.to_le_bytes(),
+            "the list was not cut at slot 44"
+        );
+    }
+
+    /// The other half of the same rule: a list with its terminator missing is a truncated packet,
+    /// not a request to empty the list, so it changes nothing and is not forwarded.
+    #[test]
+    fn a_buff_list_without_its_terminator_is_ignored_rather_than_obeyed() {
+        let mut server = GameServer::new(
+            Config::default(),
+            crate::world::World::empty(400, 300, "buff truncation probe"),
+        );
+        let _rx0 = connect(&mut server, 0);
+        let mut rx1 = connect(&mut server, 1);
+        server.handle_packet(0, frame(id::PLAYER_BUFFS, &buff_packet(0, &[1, 2, 3])));
+        while rx1.try_recv().is_ok() {}
+        let before = server.player(0).and_then(|p| p.buffs.clone());
+        assert!(before.is_some(), "the first list should have been stored");
+
+        // 1, 2, 3 and then the packet simply stops, with no zero to end it.
+        let mut cut = vec![0u8];
+        for kind in [1u16, 2, 3] {
+            cut.extend_from_slice(&kind.to_le_bytes());
+        }
+        server.handle_packet(0, frame(id::PLAYER_BUFFS, &cut));
+
+        assert_eq!(
+            server.player(0).and_then(|p| p.buffs.clone()),
+            before,
+            "a truncated list must not wipe the buffs already there"
+        );
+        let mut relayed = 0;
+        while let Ok(f) = rx1.try_recv() {
+            if f.get(2) == Some(&id::PLAYER_BUFFS) {
+                relayed += 1;
+            }
+        }
+        assert_eq!(relayed, 0, "a truncated list must not be forwarded either");
     }
 
     /// A lantern night is worth +0.3 to everybody, and it is entirely the server's own state - no

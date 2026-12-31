@@ -335,3 +335,37 @@ Tres cosas que costaron más de lo que parecía:
 
 Sin terminal no aparece nunca (`--headless`, `--no-menu`, stdin que no es TTY), así que los servicios,
 las tuberías y los tests arrancan como antes: los 2516 tests de la lib y los de CLI siguen verdes.
+
+### 2026-12-31 (sexta entrada): contraseña, zonas, trabajos sueltos y buffs
+
+Once ids más de WP3 (36, 37, 38, 39, 40, 51, 52, 53, 41, 50, 60), cuarenta y tres en total. Ocho
+coinciden tal cual. Dos no, y los dos eran fallos nuestros que **sí se notan jugando**:
+
+1. **El 51 retransmitía de más.** Vanilla reenvía exactamente dos de sus ocho acciones (el sonido de
+   un golpe y un pastel que se libera); las demás son trabajo local de cada lado o trabajo del
+   servidor. Nosotros reenviábamos todo lo que no reconocíamos, tal cual, incluido el byte de jugador
+   que el cliente decía ser: un cliente modificado podía hacer que todos los demás oyeran un golpe a
+   los pies de otro, y podía colar bytes arbitrarios a todos los clientes por un id que aceptamos.
+   Ahora la acción 2 sale con el slot del que la manda y la 10 con el byte de jugador a cero, como
+   `MessageBuffer.cs:2872-2878`, y nada más se reenvía.
+2. **El 50 reenviaba la lista de buffs sin tope.** El lector de vanilla escribe cada entrada en
+   `buffType[n]` sin mirar el tamaño del array (`MessageBuffer.cs:2796-2822`) y un jugador tiene 44
+   huecos (`Player.cs:1525`). Sesenta entradas no son un desacuerdo sobre buffs: son una escritura
+   fuera de rango dentro de cada otro cliente que lee la retransmisión, o sea una desconexión de todo
+   el servidor provocada por un cliente. Ahora la lista se parsea, se corta en 44 y se reconstruye con
+   un solo terminador; y una lista que llega sin terminador es un paquete truncado, se ignora en vez
+   de vaciar los buffs que el jugador ya tenía.
+
+Un dato que conviene tener a mano para no volver a equivocarse: **el 53 escribe el id del buff como
+`ushort`** y el 50 también, mientras que el 50 de jugador y el 53 de NPC se parecen lo bastante como
+para copiar el ancho del vecino. Y el 41 lleva un `float` de rotación entre dos `short`, no un `short`
+escalado.
+
+Huecos que quedan anotados, no arreglados: el 36 no genera hadas al entrar en el Hallow
+(`NPC.Spawner.SpawnFaelings` no existe en nuestro servidor), el 52 no manda el cuadrado de tiles de
+2x2 que vanilla manda detrás (los clientes ya aplican el cambio con la propia retransmisión del 52),
+y el 60 acepta índices de NPC hasta 255 donde vanilla expulsa al que manda si pasa de `Main.maxNPCs`.
+
+Tests nuevos: `only_the_two_relayed_misc_data_actions_reach_other_players` (integración, dos
+clientes), y dos unitarios sobre el tope de la lista de buffs. Suite completa en verde: 2518 de lib,
+152 de gameplay.

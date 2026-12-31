@@ -5538,6 +5538,80 @@ async fn the_old_man_becomes_skeletron() {
     assert!(skeletron.is_some(), "the old man did not become Skeletron");
 }
 
+/// Packet 51 carries eight unrelated actions, and vanilla relays exactly two of them: the sound of
+/// a swing (action 2, `MessageBuffer.cs:2836-2845`) and a cake being freed for everybody (action 10,
+/// `MessageBuffer.cs:2872-2878`). The other six are worked out by each side from its own copy of the
+/// world and are never forwarded, so a server that relays them anyway is only passing on whatever a
+/// modified client felt like sending.
+///
+/// The swing is the interesting one: vanilla overwrites the packet's player byte with the connection's
+/// own slot before relaying, which is the only thing stopping a client from making everyone else hear
+/// a sound at somebody else's feet.
+#[tokio::test]
+async fn only_the_two_relayed_misc_data_actions_reach_other_players() {
+    let addr = start_with(Config::default(), |_| {}).await;
+    let mut alice = join(addr, "alice").await;
+    let mut bob = join(addr, "bob").await;
+    bob.set_timeout(Duration::from_secs(5));
+
+    // Alice is the first connection, so her slot is 0; she claims to be 7 and must be ignored.
+    let mut swing = terrustia_proto::PacketWriter::new(id::MISC_DATA_SYNC);
+    swing.u8(7).u8(2);
+    alice.send(&swing.finish().unwrap()).await.unwrap();
+
+    let relayed = bob
+        .try_wait_for(
+            "alice's swing",
+            |e| matches!(e, Event::Other(f) if f.id == id::MISC_DATA_SYNC),
+            Duration::from_secs(5),
+        )
+        .await;
+    let Some(Event::Other(frame)) = relayed else {
+        panic!("the swing sound never reached the other player");
+    };
+    assert_eq!(
+        frame.payload,
+        vec![0, 2],
+        "the relayed swing was not re-attributed to the player who sent it"
+    );
+
+    let mut cake = terrustia_proto::PacketWriter::new(id::MISC_DATA_SYNC);
+    cake.u8(0).u8(10);
+    alice.send(&cake.finish().unwrap()).await.unwrap();
+    let relayed = bob
+        .try_wait_for(
+            "the cake being freed",
+            |e| matches!(e, Event::Other(f) if f.id == id::MISC_DATA_SYNC),
+            Duration::from_secs(5),
+        )
+        .await;
+    let Some(Event::Other(frame)) = relayed else {
+        panic!("the freed cake never reached the other player");
+    };
+    assert_eq!(
+        frame.payload,
+        vec![0, 10],
+        "the freed cake was relayed with somebody's index on it"
+    );
+
+    // A mimic's smoke is action 4: each side makes its own, and nothing may be forwarded.
+    let mut mimic = terrustia_proto::PacketWriter::new(id::MISC_DATA_SYNC);
+    mimic.u8(0).u8(4);
+    alice.send(&mimic.finish().unwrap()).await.unwrap();
+    bob.set_timeout(Duration::from_millis(600));
+    let leaked = bob
+        .try_wait_for(
+            "a mimic's smoke",
+            |e| matches!(e, Event::Other(f) if f.id == id::MISC_DATA_SYNC),
+            Duration::from_millis(600),
+        )
+        .await;
+    assert!(
+        leaked.is_none(),
+        "a misc-data action vanilla never relays was relayed"
+    );
+}
+
 /// The Clothier's own repeatable vanity re-fight: once Skeletron has been beaten for real, sitting
 /// on the one specific chair frame the event uses, at night, holding the Clothier Voodoo Doll,
 /// with the Clothier close enough to see, raises a red-hatted Skeletron in his place.
