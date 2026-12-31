@@ -35,6 +35,10 @@ Real clients connect to it, and the worlds they play are ordinary Terraria world
 
 ## Quickstart
 
+Where the work stands, what comes next and how to resume after a break is in
+[`ESTADO.md`](ESTADO.md); the day-by-day log is [`PROGRESS.md`](PROGRESS.md) and the plan is
+[`TODO.md`](TODO.md).
+
 What it does best today is serve a world you already have:
 
 ```sh

@@ -1,0 +1,97 @@
+# ESTADO — el punto de entrada, si vienes de cero
+
+Un solo archivo para no perder la línea de avance. Si solo vas a leer uno, lee este; los demás
+(`PROGRESS.md`, `TODO.md`, `docs/`) están enlazados desde aquí.
+
+## Qué es esto
+
+`mawrustia` es un servidor dedicado de Terraria escrito desde cero en Rust, no un envoltorio del
+servidor oficial. Dos crates:
+
+- `crates/terrustia` — el servidor: red, mundo, entidades, mundo generado, panel web, CLI.
+- `crates/terrustia-proto` — el protocolo y los tipos del mundo, sin dependencias del servidor.
+
+Objetivo de compatibilidad: **Terraria 1.4.6.2 = protocolo 329**, aceptando también 325 y 326
+(1.4.5.7 / 1.4.5.8) porque los decodificadores toleran releases anteriores; solo la cadena del
+handshake es estricta. La meta v0.0.1 es un reemplazo del servidor dedicado que se comporte igual que
+el de vanilla, con dos excepciones documentadas (generación del mundo con semilla secreta y
+micro-biomas → v0.0.2; y una regla de nivelación de líquidos de vanilla que está demostrablemente
+mal, que corregimos).
+
+## Cómo recuperar todo si el sandbox desaparece
+
+El código vive en `https://github.com/mecamawyz-crypto/mawrustia`, rama
+`chore/import-terrustia-base`. **Mientras el push esté bloqueado** (ver más abajo), hay dos copias
+fuera del repositorio, y las dos se regeneran solas:
+
+```bash
+# 1. Historia completa de git, un solo archivo
+git clone /workspace/mawrustia-chore-import-terrustia-base.bundle mawrustia
+
+# 2. Fuentes sin .git, con el estado congelado
+tar xzf /workspace/mawrustia-entrega/mawrustia-src-*.tar.gz
+```
+
+Y si el sandbox ya no existe, la carpeta `/workspace/mawrustia-entrega/` es la que se sirve por HTTP
+en el host de trabajo para descargarla desde fuera.
+
+## Dónde está cada cosa
+
+| Archivo | Qué responde |
+|---|---|
+| `ESTADO.md` | este archivo: qué hay, qué sigue, cómo reanudar |
+| `PROGRESS.md` | la bitácora: qué se hizo cada día y por qué, en orden |
+| `TODO.md` | el plan: work packages y backlog, con lo hecho marcado |
+| `docs/upgrade-1.4.6.2.md` | la diferencia medida entre 326 y 329, con cita al servidor descompilado |
+| `docs/wp3-field-parity.md` | WP3: paridad de campos, id por id, con veredicto y cita |
+| `docs/packet-ids.tsv` | los 166 ids: dirección, cobertura, dónde se implementan |
+| `docs/protocol-notes.md` | notas del protocolo que no caben en el código |
+| `README.md` | qué es el proyecto y cómo se compila y se ejecuta |
+
+## Estado por work package
+
+- **WP1 — hablar 329. Hecho.** `CUR_RELEASE = 329`, `VERSION_STRING = "Terraria329"`,
+  `SUPPORTED_RELEASES = [325, 326, 329]`. Los ids 163-165 existen; el 163 se codifica y se envía
+  (66 bytes, igual que `NetMessage.cs:1772`), y el 164/165 los descarta el catch-all del despacho.
+- **WP2 — archivos de mundo en 329. Hecho.** `MAX_VERSION`, `SAVE_VERSION` y
+  `CURRENT_FILE_VERSION` a 329; se escribe `noSpidersSeed` (nuevo en 328). Verificado con el binario:
+  genera, guarda en 329, recarga y vuelve a guardar.
+- **WP3 — paridad de campos de los 162 ids compartidos. En curso.** Hecho el camino de entrada
+  (3, 4, 5, 6, 7, 8, 10, 12, 13, 14, 16): diez coinciden campo a campo y el 13 se parsea solo en parte
+  a propósito. Falta la mitad grande: tiles, NPC, proyectiles, cofres, mecanismos, jefes.
+- **WP4 — alcanzable desde fuera de la LAN.** Pendiente: UPnP y el `port_mapped` del paquete 163.
+- **WP5 — interfaz CMD sencilla.** Pendiente de decidir qué significa «sencilla» (menú numerado,
+  salida en español, o ambas).
+
+## Qué sigue, en orden
+
+1. **Desbloquear el push** (lo único que no depende de mí). Detalle abajo.
+2. **WP3 por familias**, en el orden en que un cliente los encuentra: tiles (17-22), NPC (23-28),
+   proyectiles (27, 42, 82), objetos y drops (21-23, 90), cofres y letreros (31-34, 80-85), cableado y
+   mecanismos (36-40, 51-53), eventos y jefes (61, 101-105). Una fila por id en
+   `docs/wp3-field-parity.md`, **incluidos los que coinciden**.
+3. **WP4**, luego **WP5**, luego el pulido hasta v0.0.1.
+
+## Reglas del proyecto
+
+- Cada avance se documenta y se empuja: el entendimiento tiene que sobrevivir a la sesión, no solo el
+  código. Si algo no se puede empujar, se deja el bundle al día y se dice.
+- Cada afirmación sobre vanilla lleva cita al servidor descompilado (`NetMessage.cs:1772`, etc.). Una
+  afirmación sin cita es una suposición y se marca como tal.
+- Los tests no se escriben contra nuestras propias suposiciones: el test del encabezado del mundo
+  camina hacia atrás desde el puntero de la sección de tiles, para que falte un campo y falle.
+
+## El bloqueo del push (2026-12-31)
+
+`git push` responde `403 Permission to mecamawyz-crypto/mawrustia.git denied`, y la API de escritura
+`Resource not accessible by integration`. El token del entorno es un token de usuario de GitHub App
+(`ghu_`), sin `Contents: write` en la instalación. Para desbloquearlo, una de dos:
+
+1. Dar a la App **Contents: write** y **Workflows: write** (la rama toca `.github/workflows/`).
+2. Poner un PAT clásico con `repo` + `workflow` en `GITHUB_TOKEN`.
+
+Mientras tanto, nada se pierde: los commits están en la rama local y el bundle se regenera con
+
+```bash
+git bundle create /workspace/mawrustia-chore-import-terrustia-base.bundle chore/import-terrustia-base
+```
