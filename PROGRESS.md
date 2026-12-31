@@ -252,3 +252,28 @@ $ git bundle create /workspace/mawrustia-chore-import-terrustia-base.bundle chor
 
 Se recupera con `git clone mawrustia-chore-import-terrustia-base.bundle` desde cualquier máquina.
 
+### 2026-12-31 (segunda entrada): WP3 empieza por el camino de entrada
+
+WP3 es el paquete que decide si «compatible con 1.4.6.2» es cuestión de días o de semanas: los ids no
+se renumeraron, pero un paquete que creció un campo desincroniza al cliente cuarenta mensajes después
+de entrar, sin error visible. Se empezó por los once ids que todo cliente recorre antes de ver un
+tile, comparando el escritor de `NetMessage.cs` (o el lector de `MessageBuffer.cs`) con nuestro codec,
+campo por campo: 3, 4, 5, 6, 7, 8, 10, 12, 13, 14 y 16.
+
+Diez coinciden exactamente. El resultado se guarda en `docs/wp3-field-parity.md`, con la cita de cada
+uno, porque una tabla que solo lista diferencias no distingue «comprobado y de acuerdo» de «nunca
+abierto». Tres hallazgos que justifican el ejercicio:
+
+- El paquete 4 manda la máscara de accesorios ocultos como `ushort` (`WriteAccessoryVisibility`,
+  `NetMessage.cs:2044`), no como `BitsByte`. Por analogía con el resto del protocolo es fácil poner un
+  byte, y entonces los siete colores y los tres bytes de flags que vienen detrás quedan corridos.
+- El paquete 7 lleva once bytes de flags y lo único nuevo de 1.4.6.2 es el *significado* del bit 0 del
+  último (`Skyblock.lowTiles`), que un mundo normal escribe en cero. La forma no cambió.
+- El paquete 13 trae hasta tres bloques opcionales al final (montura, posiciones del Poción de
+  Retorno, cámara). Nosotros leemos flags, objeto seleccionado, posición y velocidad opcional, y
+  reenviamos el resto tal cual con `rewrite_owner`, así que hoy es correcto; dejaría de serlo el día
+  que alguien reencodee un 13 desde la estructura, y el comentario de la estructura lo dice.
+
+Lo que queda es la mitad grande (tiles, NPC, proyectiles, cofres, mecanismos, jefes), listado por
+familias en el mismo documento. Es trabajo mecánico y acumulativo, no una incógnita.
+
