@@ -19,6 +19,9 @@ plazas.
 **En curso:** nada a medias. Árbol verde: `fmt`, `clippy -D warnings`, 414 tests de proto y 17 del
 servidor, más el test contra el mundo real.
 
+**Entrega:** la rama está en `origin/chore/restaurar-base-mawrustia` desde `cd15375`; el token nuevo
+escribe, así que ya no hace falta la entrega por HTTP (queda por si acaso).
+
 **Siguiente paso:** el mundo no está poblado. Falta mandar los NPCs y los objetos del mundo en el
 flujo de entrada (21/22/23) antes del 49, el censo de corrupción/carmesí/sagrado, las casas de los
 NPCs y los estandartes. Sin eso el mundo se ve vacío y el menú de vivienda está en blanco.

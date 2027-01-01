@@ -143,10 +143,18 @@ Lo que recomiendo: si el objetivo es tener el servidor funcionando cuanto antes,
 renombrar. Si el objetivo es un código propio y corto, seguir la reescritura y usar el PR #1 como
 referencia y como generador de mundos de prueba (que es lo que ya se hizo aquí).
 
-## Credenciales
+## Credenciales y entrega
 
-El PAT que se pasó por chat es **de solo lectura**: la API lo confirma (`403 Resource not accessible
-by personal access token` al crear un blob), así que sirve para leer el repositorio pero no para
-empujar. Para empujar hace falta uno con `Contents: Read and write` y `Workflows: Read and write`
-(fine-grained) o `repo` y `workflow` (clásico), y conviene guardarlo como secreto `GITHUB_PAT`. El
-que se pegó en la conversación hay que revocarlo en https://github.com/settings/tokens.
+El primer PAT que se pasó por chat era **de solo lectura**: la API devolvía `403 Resource not
+accessible by personal access token` al crear un blob. El segundo **sí escribe**: sus scopes
+incluyen `repo` y `workflow`, y el repositorio lo confirma con `push: true`.
+
+Se empuja sin dejar el token en `.git/config`, pasándolo en la URL una sola vez:
+
+```bash
+git push https://x-access-token:$TOK@github.com/mecamawyz-crypto/mawrustia.git \
+    HEAD:refs/heads/chore/restaurar-base-mawrustia
+```
+
+Los dos tokens se pegaron en una conversación, así que conviene revocarlos en
+https://github.com/settings/tokens cuando el trabajo esté subido.
