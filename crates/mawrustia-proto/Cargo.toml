@@ -1,0 +1,17 @@
+[package]
+name = "mawrustia-proto"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# MIT, like the crate it is derived from: this is a description of a wire format, and tools other
+# than the mawrustia server should be able to build on it.
+license = "MIT"
+description = "Terraria 1.4.6.2 (protocol 329) network wire format: primitives, packet types, tile sections, data tables"
+publish = false
+
+[dependencies]
+flate2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
