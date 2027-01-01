@@ -10,8 +10,9 @@ que viene: [PROGRESS.md](PROGRESS.md).
 ## Crates
 
 - `crates/mawrustia-proto`: el formato de red y los tipos del mundo, sin I/O. Licencia MIT.
-- `crates/mawrustia`: el servidor. Hoy saluda a un cliente y le entrega el mundo entero; todavía no
-  hay jugadores, ni tick, ni guardado.
+- `crates/mawrustia`: el servidor. Hoy entrega el mundo y mantiene a los jugadores en sync (plazas,
+  apariencia, movimiento, vida, maná y reloj); le falta el mundo poblado, el combate, el inventario y
+  el guardado.
 
 ## Compilar, probar y servir
 

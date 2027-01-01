@@ -12,8 +12,9 @@ Dos crates:
 
 - `crates/mawrustia-proto`: el formato de red y los tipos del mundo, sin I/O. Licencia MIT, derivado
   de `terrustia-proto` (ver `NOTICE.md` dentro del crate). 414 tests, todos verdes.
-- `crates/mawrustia`: el servidor. Hoy sabe saludar a un cliente y entregarle el mundo entero. No
-  sabe todavía de jugadores, ni de tick, ni de guardar.
+- `crates/mawrustia`: el servidor. Hoy sabe saludar a un cliente, entregarle el mundo y mantener a
+  los jugadores en sync (plazas, apariencia, posición, vida, maná y reloj). Le falta el mundo
+  poblado, el combate, el inventario y el guardado.
 
 ## Hay dos líneas de trabajo en este repositorio
 
@@ -39,21 +40,29 @@ Todo esto se comprobó en el sandbox, no viene de memoria:
 - Toolchain 1.97.1 (el que fija `rust-toolchain.toml`), instalado con rustup.
 - `cargo fmt --all --check`: limpio.
 - `cargo clippy --workspace --all-targets -- -D warnings`: limpio.
-- `cargo test --workspace`: 414 tests de `mawrustia-proto` y 9 del servidor, 0 fallos. El test que
+- `cargo test --workspace`: 414 tests de `mawrustia-proto` y 17 del servidor, 0 fallos. El test que
   necesita un `.wld` real sigue ignorado por diseño, y se corre a mano (abajo).
 - El lector se probó contra un mundo **real** de 1.4.6.2: 4200x1200, 300 cofres, 168 secciones, y el
   paquete 7 se codifica en 173 bytes que se vuelven a decodificar idénticos.
-- El servidor se probó contra ese mismo mundo con un cliente guionizado que habla el protocolo a
-  mano: 163 con el nombre del mundo, 1 con `Terraria329`, 7 dos veces, 9 anunciando 168 secciones,
-  168 secciones 10 (705.872 bytes deflactados) y el 49 que cierra el flujo.
+- El servidor se probó contra ese mismo mundo con clientes guionizados que hablan el protocolo a
+  mano: el flujo de entrada (163, 1, 3, 7, 9, 168 secciones 10, 49) y dos jugadores a la vez viéndose
+  y moviéndose.
 
 ```
 163 ServerInfo: port=7799 world='Prueba' 64 bytes
 1 greeting: 'Terraria329'
+3 PlayerInfo: slot=0
 7 WorldData: 170 bytes
 9 StatusText: steps=168 key='LegacyInterface.44'
 49 end of stream
 sections received: 168, 705872 bytes deflated
+
+Ana slot 0  Beto slot 1
+Ana recibió:  [139, 14, 4, 16, 42, 12, 13, 18]
+Beto recibió: [14, 4, 16, 42, 139, 18]
+ok: presencia en los dos sentidos, movimiento retransmitido y reloj
+Ana tras la salida de Beto: [13, 18, 14]
+ok: la salida se anuncia
 ```
 
 Ese mundo de prueba se generó con el binario de la rama `chore/import-terrustia-base`, que escribe
@@ -68,11 +77,15 @@ no escribió él.
 - **La capa de red** (`src/net/`): acepta conexiones, manda el 163 y el 1, valida la versión del
   cliente y le entrega el 7, el 9, las 168 secciones 10 con sus extras y el 49. Un cliente que no
   habla 329 recibe un 2 con un motivo que nombra las dos versiones.
+- **Los jugadores**: plaza (3), apariencia y nombre (4), entrada (12), presencia en los dos sentidos
+  (14, 4, 16, 42), movimiento y estado retransmitidos (13, 14) con el byte de dueño corregido, el
+  reloj (18) cada segundo y la salida anunciada. Si no hay plaza, el 2 lo dice.
 - `Hello::encode` en el proto, con test de bytes, y la nota de `is_supported` corregida.
 - Arreglado `init_tracing`: solo tenía el filtro, que decide pero no escribe, así que el servidor no
   imprimía nada.
-- 9 tests nuevos: 6 del modelo del mundo y 3 del servidor (cliente completo, cliente viejo, trama de
-  largo imposible).
+- 17 tests del servidor: 6 del modelo del mundo y 11 de la red (flujo de entrada completo, cliente
+  viejo, trama imposible, dos jugadores que se ven, movimiento, reloj, salida, plazas, y el relevo
+  del día).
 - `cargo fmt --all` sobre la base recuperada y un arreglo de clippy (`needless_late_init`).
 
 ## Cómo compilar, probar y verificar
@@ -100,11 +113,13 @@ El registro del servidor se filtra con `MAWRUSTIA_LOG` (`info` por defecto):
 
 ## Qué sigue, en orden
 
-1. **El jugador.** Slot (3), nombre y apariencia (4), dónde aparece (12), estado (13). Sin esto un
-   cliente real carga el mundo y se queda en la pantalla de conexión.
-2. **El bucle de tick** a 60 Hz: el 13 y el 6 de tiempo salen de ahí.
-3. **NPCs y objetos** en el flujo de entrada (21/22/23), y el 49 con el mundo ya poblado.
-4. **Guardar `.wld`** (hoy el lector es solo de lectura) y **generación de mundo**.
+1. **Poblar el mundo en el flujo de entrada.** NPCs (23) y objetos (21/22) antes del 49, más el
+   censo de corrupción/carmesí/sagrado, las casas de NPC y los estandartes. Sin eso el cliente carga
+   y anda, pero por un mundo vacío.
+2. **Daño y muerte**, aunque sea retransmitiendo lo que manda el cliente (16, 65, 135), para que la
+   vida se vea igual en todas las pantallas.
+3. **Inventario y cofres** (5, 30, 31, 32): abrir, mover y guardar.
+4. **Guardar `.wld`** al cerrar, que hoy el lector es solo de lectura, y **generación de mundo**.
 5. **Consola** y el panel de administración.
 
 ## Reglas de trabajo

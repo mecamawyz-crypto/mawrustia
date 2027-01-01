@@ -10,20 +10,78 @@ y el siguiente paso concreto. Si no está aquí, no pasó.
 
 ## Ahora mismo (2027-01-01)
 
-**Hecho:** el servidor existe y entrega el mundo. Un cliente que se conecta recibe el saludo 163 y
-el 1 con `Terraria329`, se le valida la versión, pide el mundo (6) y las secciones de su spawn (8),
-y recibe el 7, el 9 con las 168 secciones anunciadas, las 168 secciones 10 con sus cofres y el 49
-que cierra el flujo.
+**Hecho:** el servidor tiene jugadores. Un cliente recibe su slot (3), dice quién es (4), entra (12),
+y a partir de ahí se ve con los demás: presencia en los dos sentidos (14, 4, 16, 42), el movimiento
+de cada uno retransmitido (13, 14) con el byte de dueño corregido, el reloj (18) cada segundo, y la
+salida anunciada (14 con activo en falso). Si el servidor está lleno, el 2 lo dice con el número de
+plazas.
 
-**En curso:** nada a medias. El árbol está verde: `fmt`, `clippy -D warnings`, 414 tests de proto y
-9 del servidor, más el test contra el mundo real.
+**En curso:** nada a medias. Árbol verde: `fmt`, `clippy -D warnings`, 414 tests de proto y 17 del
+servidor, más el test contra el mundo real.
 
-**Siguiente paso:** el jugador. Sin el 3 (slot), el 4 (nombre y apariencia), el 12 (dónde aparece) y
-el 13 (estado), un cliente real carga el mundo pero no llega a jugar. Ese es el siguiente corte, y
-necesita el bucle de tick para el 13.
+**Siguiente paso:** el mundo no está poblado. Falta mandar los NPCs y los objetos del mundo en el
+flujo de entrada (21/22/23) antes del 49, el censo de corrupción/carmesí/sagrado, las casas de los
+NPCs y los estandartes. Sin eso el mundo se ve vacío y el menú de vivienda está en blanco.
 
 **Pendiente de decisión:** si esto sigue (reescritura) o si se continúa el servidor completo del
 PR #1. Ver `ESTADO.md`.
+
+---
+
+## 2027-01-01 - Jugadores: presencia, movimiento y reloj
+
+### Hecho
+
+- `net/mod.rs` reorganizado alrededor de estado compartido: un `Mutex` con las plazas, y una cola
+  por cliente que drena un task escritor. Un cliente lento se frena solo a sí mismo; nadie escribe
+  al socket de otro.
+- **Plazas.** Al aceptar se reserva una y se manda el 3. Sin plaza, el 2 explica que está lleno.
+  Al cerrar, la plaza se libera y se anuncia la salida.
+- **4 `SyncPlayer`.** Se guarda tal cual y se lee el nombre (va después de slot, variante de piel,
+  variante de voz, tono y pelo). Un cambio en vivo se retransmite; el primero llega con la presencia.
+- **12 `PlayerSpawn`.** Es el cliente diciendo que está dentro, no el servidor: es el punto en el
+  que vanilla pone `State 10`. A partir de ahí el jugador cuenta como activo y se le presenta a los
+  demás, y los demás a él (14, 4, 16, 42), que es `introduce`.
+- **13 `PlayerControls` y 14 `PlayerActive`** retransmitidos con el byte de dueño corregido al slot real.
+- **16 y 42** se recuerdan (vida, maná) para poder repetirlos cuando alguien entra después.
+- **Reloj.** Un task avanza el tiempo 60 unidades por segundo (la escala de `Main.time`) y manda el
+  18 a todos los que están jugando. El día dura 54000 y la noche 32400, con el relevo incluido.
+- **139** se manda solo si el cliente viene por loopback, que es la única regla que usa
+  `DoesPlayerSlotAsAHost`.
+
+### Verificado
+
+- `cargo test --workspace`: 414 de proto y 17 del servidor (9 nuevos de esta capa), 0 fallos.
+- `clippy -D warnings` y `fmt --check`: limpios.
+- Contra el mundo real, dos clientes guionizados a la vez:
+
+```
+Ana slot 0  Beto slot 1
+Ana recibió:  [139, 14, 4, 16, 42, 12, 13, 18]
+Beto recibió: [14, 4, 16, 42, 139, 18]
+ok: presencia en los dos sentidos, movimiento retransmitido y reloj
+Ana tras la salida de Beto: [13, 18, 14]
+ok: la salida se anuncia
+```
+
+- Tests nuevos: dos jugadores se ven (presencia y aspecto con el nombre correcto), el movimiento
+  llega al otro con el dueño corregido, el reloj llega, la salida se anuncia, el servidor no da la
+  misma plaza dos veces, y el reloj da la vuelta al final del día.
+
+### Lo que esto todavía no hace
+
+- El mundo se entrega vacío: no hay NPCs ni objetos en el flujo de entrada, ni censo de
+  corrupción, ni casas de NPC, ni estandartes. El cliente carga y anda, pero el mundo está pelado.
+- No hay daño, ni muerte, ni inventario, ni cofres, ni colocación de tiles.
+- No hay guardado: lo que pase en la sesión se pierde.
+- La cola por cliente no tiene presupuesto: si alguien deja de leer, su task se queda esperando y
+  el relay hacia él se acumula en la cola de los demás solo hasta el límite de 256 tramas.
+
+### Siguiente paso (concreto)
+
+1. Mandar los NPCs y objetos del mundo antes del 49 (`NetMessage.SendData` 23 y 21/22).
+2. Censo de corrupción/carmesí/sagrado (el cliente lo pide para la Dryad) y casas de NPC.
+3. Guardado del `.wld` al cerrar, que hoy el lector es solo de lectura.
 
 ---
 
