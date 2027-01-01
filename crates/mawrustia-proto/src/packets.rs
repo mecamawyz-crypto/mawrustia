@@ -20,6 +20,12 @@ pub struct Hello {
 }
 
 impl Hello {
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        let mut w = PacketWriter::new(id::HELLO);
+        w.string(&self.version);
+        w.finish()
+    }
+
     pub fn decode(payload: &[u8]) -> Result<Self> {
         let mut r = PacketReader::new(payload);
         Ok(Self {
@@ -29,8 +35,8 @@ impl Hello {
 
     /// Whether this client speaks a release this server understands.
     ///
-    /// A range, not one string. 1.4.5.7 and 1.4.5.8 differ only in the number they announce, so
-    /// pinning to one of them turns a cosmetic patch release into a locked door.
+    /// Vanilla compares the string for exact equality (`MessageBuffer.cs:470` in the 1.4.6.2
+    /// tree), so a release either matches a supported one exactly or is refused.
     pub fn is_supported(&self) -> bool {
         id::SUPPORTED_RELEASES
             .iter()
@@ -1122,6 +1128,23 @@ mod tests {
         let mut w = Writer::new();
         w.string("Terraria279"); // 1.4.4.9
         assert!(!Hello::decode(w.as_slice()).unwrap().is_supported());
+    }
+
+    #[test]
+    fn the_server_greets_with_the_release_string_the_client_compares_against() {
+        let frame = Hello {
+            version: id::VERSION_STRING.to_string(),
+        }
+        .encode()
+        .unwrap();
+        assert_eq!(
+            u16::from_le_bytes([frame[0], frame[1]]) as usize,
+            frame.len()
+        );
+        assert_eq!(frame[2], id::HELLO);
+        // `MessageBuffer.GetData` case 1 compares this string against `"Terraria" + curRelease`.
+        assert_eq!(&payload(&frame)[1..], b"Terraria329");
+        assert!(Hello::decode(payload(&frame)).unwrap().is_supported());
     }
 
     #[test]

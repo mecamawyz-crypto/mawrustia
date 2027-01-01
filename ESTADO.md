@@ -1,6 +1,7 @@
 # ESTADO
 
-Punto de entrada si vienes de cero. Si solo vas a leer un archivo, lee este.
+Punto de entrada si vienes de cero. Si solo vas a leer un archivo, lee este. La bitácora de cada
+paso, con lo hecho y lo que viene, está en [`PROGRESS.md`](PROGRESS.md).
 
 ## Qué es esto
 
@@ -10,28 +11,26 @@ envoltorio del servidor oficial: habla el protocolo real con clientes reales.
 Dos crates:
 
 - `crates/mawrustia-proto`: el formato de red y los tipos del mundo, sin I/O. Licencia MIT, derivado
-  de `terrustia-proto` (ver `NOTICE.md` dentro del crate). 413 tests, todos verdes.
-- `crates/mawrustia`: el servidor. En construcción: hoy tiene el lector de `.wld` y el modelo del
-  mundo, y todavía no acepta conexiones.
+  de `terrustia-proto` (ver `NOTICE.md` dentro del crate). 414 tests, todos verdes.
+- `crates/mawrustia`: el servidor. Hoy sabe saludar a un cliente y entregarle el mundo entero. No
+  sabe todavía de jugadores, ni de tick, ni de guardar.
 
 ## Hay dos líneas de trabajo en este repositorio
 
 Esto es lo primero que hay que entender para no trabajar dos veces.
 
 1. **La reescritura `mawrustia`** (rama `main` y la rama de esta sesión). Es el avance más reciente:
-   el protocolo ya está adaptado a 329 y el lector de mundos funciona. El servidor, en cambio,
-   arranca desde casi cero: no hay red, ni jugadores, ni tick.
+   protocolo 329, lector de `.wld` y capa de red que entrega el mundo. El servidor, en cambio, está
+   a medias: no hay jugadores, ni tick, ni NPCs, ni objetos, ni guardado.
 2. **El árbol completo `terrustia`** (rama `chore/import-terrustia-base`, PR #1 abierto). Es un
    servidor que ya funciona, con 2518 tests de librería y 152 de gameplay en verde. Ahí WP1 (hablar
    329) y WP2 (mundo en 329) están hechos, y WP3 (paridad de campos de los 162 ids compartidos) va
-   por 49 ids comprobados. Su documentación es `ESTADO.md` en esa rama, más `PROGRESS.md` y
-   `docs/`.
+   por 49 ids comprobados. Su documentación es `ESTADO.md` en esa rama, más `PROGRESS.md` y `docs/`.
 
 Las dos no comparten historia de git: `main` tiene un solo commit con los archivos subidos a mano.
 
-**Decisión pendiente del operador:** seguir la reescritura (más limpia, pero le falta todo el
-servidor) o seguir el servidor que ya funciona y renombrarlo a `mawrustia`. Está al final, con lo
-que cuesta cada camino.
+**Decisión pendiente del operador:** seguir la reescritura (más limpia, pero le falta el servidor
+entero) o seguir el servidor que ya funciona y renombrarlo a `mawrustia`. Está al final.
 
 ## Estado verificado (2027-01-01)
 
@@ -40,45 +39,50 @@ Todo esto se comprobó en el sandbox, no viene de memoria:
 - Toolchain 1.97.1 (el que fija `rust-toolchain.toml`), instalado con rustup.
 - `cargo fmt --all --check`: limpio.
 - `cargo clippy --workspace --all-targets -- -D warnings`: limpio.
-- `cargo test --workspace`: 413 tests de `mawrustia-proto` y 6 del modelo del mundo, 0 fallos. El
-  test que necesita un `.wld` real sigue ignorado por diseño, y se corre a mano (abajo).
+- `cargo test --workspace`: 414 tests de `mawrustia-proto` y 9 del servidor, 0 fallos. El test que
+  necesita un `.wld` real sigue ignorado por diseño, y se corre a mano (abajo).
 - El lector se probó contra un mundo **real** de 1.4.6.2: 4200x1200, 300 cofres, 168 secciones, y el
-  paquete 7 se codifica en 173 bytes que se vuelven a decodificar idénticos. Evidencia:
+  paquete 7 se codifica en 173 bytes que se vuelven a decodificar idénticos.
+- El servidor se probó contra ese mismo mundo con un cliente guionizado que habla el protocolo a
+  mano: 163 con el nombre del mundo, 1 con `Terraria329`, 7 dos veces, 9 anunciando 168 secciones,
+  168 secciones 10 (705.872 bytes deflactados) y el 49 que cierra el flujo.
 
 ```
-$ cargo run -p mawrustia -- --world /tmp/fixture.wld
-world        Prueba
-size         4200 x 1200 tiles
-spawn        (2100, 312)
-layers       surface y=336, rock layer y=504
-sections     21 x 8 = 168
-tiles        2231569 blocks, 1151319 walls, 40265 liquid, 2148383 empty
-objects      300 chests, 0 signs
-packet 7     173 bytes, re-decode ok
+163 ServerInfo: port=7799 world='Prueba' 64 bytes
+1 greeting: 'Terraria329'
+7 WorldData: 170 bytes
+9 StatusText: steps=168 key='LegacyInterface.44'
+49 end of stream
+sections received: 168, 705872 bytes deflated
 ```
 
 Ese mundo de prueba se generó con el binario de la rama `chore/import-terrustia-base`, que escribe
-en 329, y se cargó con el lector de `mawrustia`. Es la primera vez que el lector ve un archivo que
+en 329, y se cargó con el lector de `mawrustia`. Fue la primera vez que el lector vio un archivo que
 no escribió él.
 
 ## Qué se hizo en esta sesión
 
 - Se recuperó la base que estaba dentro de `mawrustia 2.rar` (en `main`) y se puso en `crates/`:
   58 archivos. Antes el workspace apuntaba a crates que no existían, así que no compilaba.
-- `mawrustia --world <ruta>`: informa nombre, tamaño, spawn, capas, secciones, censo de tiles,
-  cofres y letreros, los extras de la sección del spawn, y comprueba que el paquete 7 se re-codifica
-  igual. Si no coincide, sale con error: es la comprobación, no un adorno.
-- 6 tests nuevos del modelo del mundo: secciones y recorte en el borde, `section_of` con
-  coordenadas negativas, extras por sección (filtro y orden de vanilla), flags de semilla y
-  geometría en el paquete 7.
-- `cargo fmt --all` sobre la base recuperada (no estaba formateada) y un arreglo de clippy
-  (`needless_late_init` en `wld.rs:611`).
+- `--info <ruta>`: informe del mundo y comprobación de que el 7 se re-codifica igual.
+- **La capa de red** (`src/net/`): acepta conexiones, manda el 163 y el 1, valida la versión del
+  cliente y le entrega el 7, el 9, las 168 secciones 10 con sus extras y el 49. Un cliente que no
+  habla 329 recibe un 2 con un motivo que nombra las dos versiones.
+- `Hello::encode` en el proto, con test de bytes, y la nota de `is_supported` corregida.
+- Arreglado `init_tracing`: solo tenía el filtro, que decide pero no escribe, así que el servidor no
+  imprimía nada.
+- 9 tests nuevos: 6 del modelo del mundo y 3 del servidor (cliente completo, cliente viejo, trama de
+  largo imposible).
+- `cargo fmt --all` sobre la base recuperada y un arreglo de clippy (`needless_late_init`).
 
 ## Cómo compilar, probar y verificar
 
 ```bash
 cargo test --workspace
-cargo run -p mawrustia -- --world /ruta/World.wld
+
+cargo run -p mawrustia -- --info /ruta/World.wld              # qué hay dentro del mundo
+cargo run -p mawrustia -- --world /ruta/World.wld             # servirlo en 127.0.0.1:7777
+cargo run -p mawrustia -- --world /ruta/World.wld --listen 0.0.0.0:7777
 
 # El test contra un mundo real, que no se puede versionar:
 MAWRUSTIA_TEST_WORLD=/ruta/World.wld cargo test -p mawrustia -- --ignored
@@ -91,28 +95,33 @@ cargo run --release -p terrustia -- --new Prueba --save /tmp/fixture.wld --headl
 # y se para con SIGTERM para que guarde
 ```
 
+El registro del servidor se filtra con `MAWRUSTIA_LOG` (`info` por defecto):
+`MAWRUSTIA_LOG=mawrustia=debug cargo run -p mawrustia -- --world /tmp/fixture.wld`.
+
 ## Qué sigue, en orden
 
-1. **La capa de red.** Aceptar TCP, mandar el 163 `ServerInfo` y el saludo 329, contestar el 1 del
-   cliente, y servir el 7 más las 168 secciones 10 con sus extras (`extras_for` ya las prepara).
-   Es lo que convierte el lector en un servidor.
-2. **El jugador**: 3, 4, 5, 12, 13, 14 y 16, y el bucle de tick.
-3. **Guardar `.wld`** (hoy el lector es solo de lectura), generación de mundo, consola.
+1. **El jugador.** Slot (3), nombre y apariencia (4), dónde aparece (12), estado (13). Sin esto un
+   cliente real carga el mundo y se queda en la pantalla de conexión.
+2. **El bucle de tick** a 60 Hz: el 13 y el 6 de tiempo salen de ahí.
+3. **NPCs y objetos** en el flujo de entrada (21/22/23), y el 49 con el mundo ya poblado.
+4. **Guardar `.wld`** (hoy el lector es solo de lectura) y **generación de mundo**.
+5. **Consola** y el panel de administración.
 
 ## Reglas de trabajo
 
 - Investigar antes de cambiar: entender el mecanismo real, no adivinar.
 - Cada afirmación sobre vanilla lleva cita al servidor descompilado (`NetMessage.cs:1772`,
-  `WorldFile.cs:1470`). Una afirmación sin cita es una suposición y se marca como tal.
+  `WorldFile.cs:1470`, `Netplay.cs:256`). Una afirmación sin cita es una suposición y se marca como tal.
 - Los tests no se escriben contra nuestras suposiciones: el del encabezado del mundo camina hacia
   atrás desde el puntero de la sección de tiles, para que falte un campo y falle.
-- Nada de em dash. Commit en una rama, nunca en `main`. El avance se registra aquí y se empuja.
+- Nada de em dash. Commit en una rama, nunca en `main`. **Cada modificación se anota en
+  `PROGRESS.md`** con lo hecho, lo que está en curso y el siguiente paso, y se empuja.
 
 ## La decisión pendiente
 
 | Camino | Qué hay hoy | Qué falta | Coste |
 |---|---|---|---|
-| Reescritura `mawrustia` | protocolo 329, lector de `.wld`, modelo del mundo | red, jugadores, tick, guardar, generación, consola | es un servidor entero, pero el código es nuevo y corto (unas 1400 líneas hoy) |
+| Reescritura `mawrustia` | protocolo 329, lector de `.wld`, capa de red que entrega el mundo | jugadores, tick, NPCs, objetos, guardar, generación, consola | es un servidor entero, pero el código es nuevo y corto (unas 1900 líneas hoy) |
 | Servidor `terrustia` (PR #1) | servidor completo y probado, 2518 tests, WP1 y WP2 hechos, WP3 a medias | terminar WP3 (113 ids), WP4 (fuera de la LAN), WP5 (consola), pulido | renombrar crates y archivos, y decidir qué se tira de la reescritura |
 
 Lo que recomiendo: si el objetivo es tener el servidor funcionando cuanto antes, seguir el PR #1 y
@@ -121,7 +130,8 @@ referencia y como generador de mundos de prueba (que es lo que ya se hizo aquí)
 
 ## Credenciales
 
-El PAT que se pasó por chat sirve para empujar, pero un token pegado en una conversación hay que
-darlo por comprometido: revocarlo en https://github.com/settings/tokens y, para la próxima vez,
-guardarlo como secreto (`GITHUB_PAT`) en vez de escribirlo en el mensaje. La rama toca
-`.github/workflows/`, así que el token necesita `repo` y `workflow`.
+El PAT que se pasó por chat es **de solo lectura**: la API lo confirma (`403 Resource not accessible
+by personal access token` al crear un blob), así que sirve para leer el repositorio pero no para
+empujar. Para empujar hace falta uno con `Contents: Read and write` y `Workflows: Read and write`
+(fine-grained) o `repo` y `workflow` (clásico), y conviene guardarlo como secreto `GITHUB_PAT`. El
+que se pegó en la conversación hay que revocarlo en https://github.com/settings/tokens.

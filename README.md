@@ -4,19 +4,24 @@ Servidor dedicado de Terraria 1.4.6.2 (protocolo 329) escrito en Rust, más el c
 que usa. La nota original del repositorio se conserva tal cual: "server multijugador para terraria
 1.4.6.2 basado en rust tod bidecodeado".
 
-Estado, qué sigue y cómo reanudar: [ESTADO.md](ESTADO.md).
+Estado, qué sigue y cómo reanudar: [ESTADO.md](ESTADO.md). Bitácora de cada paso, con lo hecho y lo
+que viene: [PROGRESS.md](PROGRESS.md).
 
 ## Crates
 
 - `crates/mawrustia-proto`: el formato de red y los tipos del mundo, sin I/O. Licencia MIT.
-- `crates/mawrustia`: el servidor. En construcción.
+- `crates/mawrustia`: el servidor. Hoy saluda a un cliente y le entrega el mundo entero; todavía no
+  hay jugadores, ni tick, ni guardado.
 
-## Compilar y probar
+## Compilar, probar y servir
 
 ```bash
 cargo test --workspace
-cargo run -p mawrustia -- --world /ruta/World.wld   # informa lo que hay dentro del mundo
-cargo run -p mawrustia                              # dice qué versión y protocolo apunta
+
+cargo run -p mawrustia -- --info /ruta/World.wld     # qué hay dentro del mundo
+cargo run -p mawrustia -- --world /ruta/World.wld    # servirlo en 127.0.0.1:7777
+cargo run -p mawrustia -- --world /ruta/World.wld --listen 0.0.0.0:7777
+cargo run -p mawrustia -- --help
 ```
 
 Toolchain: la que fija `rust-toolchain.toml` (1.97.1). El workspace compila con
