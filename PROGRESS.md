@@ -19,7 +19,7 @@ cuando reaparece.
 **En curso:** nada a medias. Árbol verde: `fmt`, `clippy -D warnings`, 414 tests de proto y 19 del
 servidor, más el test contra el mundo real.
 
-**Entrega:** rama en `origin/chore/restaurar-base-mawrustia`, PR abierto como borrador.
+**Entrega:** rama en `origin/chore/restaurar-base-mawrustia`, con el PR #2 abierto como borrador.
 
 **Siguiente paso:** el mundo no está poblado. Falta mandar los NPCs y los objetos del mundo en el
 flujo de entrada (23 y 21/22) antes del 49, el censo de corrupción/carmesí/sagrado, las casas de los

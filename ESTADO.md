@@ -30,6 +30,9 @@ Esto es lo primero que hay que entender para no trabajar dos veces.
 
 Las dos no comparten historia de git: `main` tiene un solo commit con los archivos subidos a mano.
 
+La reescritura vive en `chore/restaurar-base-mawrustia` y su PR es el **#2**, en borrador. La otra
+línea es el **#1**.
+
 **Decisión pendiente del operador:** seguir la reescritura (más limpia, pero le falta el servidor
 entero) o seguir el servidor que ya funciona y renombrarlo a `mawrustia`. Está al final.
 
