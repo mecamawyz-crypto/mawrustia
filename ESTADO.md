@@ -13,8 +13,8 @@ Dos crates:
 - `crates/mawrustia-proto`: el formato de red y los tipos del mundo, sin I/O. Licencia MIT, derivado
   de `terrustia-proto` (ver `NOTICE.md` dentro del crate). 414 tests, todos verdes.
 - `crates/mawrustia`: el servidor. Hoy sabe saludar a un cliente, entregarle el mundo y mantener a
-  los jugadores en sync (plazas, apariencia, posición, vida, maná y reloj). Le falta el mundo
-  poblado, el combate, el inventario y el guardado.
+  los jugadores en sync (plazas, apariencia, posición, vida, maná, golpes, muerte y reloj). Le falta
+  el mundo poblado, el inventario y el guardado.
 
 ## Hay dos líneas de trabajo en este repositorio
 
@@ -40,7 +40,7 @@ Todo esto se comprobó en el sandbox, no viene de memoria:
 - Toolchain 1.97.1 (el que fija `rust-toolchain.toml`), instalado con rustup.
 - `cargo fmt --all --check`: limpio.
 - `cargo clippy --workspace --all-targets -- -D warnings`: limpio.
-- `cargo test --workspace`: 414 tests de `mawrustia-proto` y 17 del servidor, 0 fallos. El test que
+- `cargo test --workspace`: 414 tests de `mawrustia-proto` y 19 del servidor, 0 fallos. El test que
   necesita un `.wld` real sigue ignorado por diseño, y se corre a mano (abajo).
 - El lector se probó contra un mundo **real** de 1.4.6.2: 4200x1200, 300 cofres, 168 secciones, y el
   paquete 7 se codifica en 173 bytes que se vuelven a decodificar idénticos.
@@ -78,14 +78,15 @@ no escribió él.
   cliente y le entrega el 7, el 9, las 168 secciones 10 con sus extras y el 49. Un cliente que no
   habla 329 recibe un 2 con un motivo que nombra las dos versiones.
 - **Los jugadores**: plaza (3), apariencia y nombre (4), entrada (12), presencia en los dos sentidos
-  (14, 4, 16, 42), movimiento y estado retransmitidos (13, 14) con el byte de dueño corregido, el
-  reloj (18) cada segundo y la salida anunciada. Si no hay plaza, el 2 lo dice.
+  (14, 4, 16, 42), movimiento, golpes y muerte retransmitidos (13, 14, 117, 118) con el byte de dueño
+  corregido, el reloj (18) cada segundo y la salida anunciada. El que muere reaparece con la vida
+  llena. Si no hay plaza, el 2 lo dice.
 - `Hello::encode` en el proto, con test de bytes, y la nota de `is_supported` corregida.
 - Arreglado `init_tracing`: solo tenía el filtro, que decide pero no escribe, así que el servidor no
   imprimía nada.
-- 17 tests del servidor: 6 del modelo del mundo y 11 de la red (flujo de entrada completo, cliente
-  viejo, trama imposible, dos jugadores que se ven, movimiento, reloj, salida, plazas, y el relevo
-  del día).
+- 19 tests del servidor: 6 del modelo del mundo y 13 de la red (flujo de entrada completo, cliente
+  viejo, trama imposible, dos jugadores que se ven, movimiento, golpe, muerte, reaparición, reloj,
+  salida, plazas y el relevo del día).
 - `cargo fmt --all` sobre la base recuperada y un arreglo de clippy (`needless_late_init`).
 
 ## Cómo compilar, probar y verificar
@@ -115,9 +116,10 @@ El registro del servidor se filtra con `MAWRUSTIA_LOG` (`info` por defecto):
 
 1. **Poblar el mundo en el flujo de entrada.** NPCs (23) y objetos (21/22) antes del 49, más el
    censo de corrupción/carmesí/sagrado, las casas de NPC y los estandartes. Sin eso el cliente carga
-   y anda, pero por un mundo vacío.
-2. **Daño y muerte**, aunque sea retransmitiendo lo que manda el cliente (16, 65, 135), para que la
-   vida se vea igual en todas las pantallas.
+   y anda, pero por un mundo vacío. Antes hay que leer los NPCs del `.wld`, que el modelo todavía no
+   guarda.
+2. **El portero del handshake.** Vanilla rechaza los paquetes de juego que llegan antes del 12
+   (`handshake_allows`); aquí se ignoran o se retransmiten.
 3. **Inventario y cofres** (5, 30, 31, 32): abrir, mover y guardar.
 4. **Guardar `.wld`** al cerrar, que hoy el lector es solo de lectura, y **generación de mundo**.
 5. **Consola** y el panel de administración.

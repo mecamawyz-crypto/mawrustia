@@ -338,6 +338,13 @@ impl Server {
                 self.spawned(slot).await?;
                 self.relay(slot, &frame).await?;
             }
+            id::PLAYER_HURT_V2 | id::PLAYER_DEATH_V2 => {
+                // Damage and death are not simulated; relaying keeps every client's view of
+                // another player's health and death messages consistent with the client that
+                // took the hit. Both name the player in their first byte, which is the owner.
+                self.remember(slot, &frame).await?;
+                self.relay(slot, &frame).await?;
+            }
             id::PLAYER_CONTROLS | id::PLAYER_ACTIVE => self.relay(slot, &frame).await?,
             other => tracing::debug!(slot, packet = other, "ignored"),
         }
@@ -406,6 +413,8 @@ impl Server {
                 player.mana = mana.mana;
                 player.mana_max = mana.mana_max;
             }
+            // A death leaves the slot dead until the client says it is back with a packet 12.
+            id::PLAYER_DEATH_V2 => player.life = 0,
             _ => {}
         }
         Ok(())
@@ -426,6 +435,12 @@ impl Server {
                 return Ok(());
             };
             player.playing = true;
+            // A respawn puts the slot back on its feet. Without this the server keeps thinking a
+            // player who died is dead, and everything that asks whether anyone is alive ignores
+            // them for the rest of the session.
+            if player.life <= 0 {
+                player.life = player.life_max.max(1);
+            }
             let (me, local) = (player.out.clone(), player.local);
 
             let others: Vec<u8> = state
@@ -816,6 +831,75 @@ mod tests {
 
         let relayed = next_of(&mut first, id::PLAYER_CONTROLS).await;
         assert_eq!(relayed.payload[0], second_slot);
+    }
+
+    #[tokio::test]
+    async fn a_hit_and_a_death_reach_the_other_client() {
+        let world = Arc::new(World::empty(420, 300, "Hurt"));
+        let port = serving(world, Duration::from_secs(60)).await;
+
+        let (mut first, first_slot, _) = play(port, "Ana").await;
+        let (mut second, _, _) = play(port, "Beto").await;
+        drain(&mut first).await;
+        drain(&mut second).await;
+
+        // 117: player, side, damage, hit direction, pvp, death text.
+        let mut hurt = PacketWriter::new(id::PLAYER_HURT_V2);
+        hurt.u8(first_slot).u8(0).i16(30).u8(1).bool(false);
+        hurt.string("Ana").string("");
+        first.write_all(&hurt.finish().unwrap()).await.unwrap();
+
+        let relayed = next_of(&mut second, id::PLAYER_HURT_V2).await;
+        assert_eq!(
+            relayed.payload[0], first_slot,
+            "the victim is the owner here"
+        );
+
+        // 118: player, death text, damage, hit direction, pvp.
+        let mut death = PacketWriter::new(id::PLAYER_DEATH_V2);
+        death.u8(first_slot);
+        death.string("Ana");
+        death.string("");
+        death.i16(30).u8(1).bool(false);
+        first.write_all(&death.finish().unwrap()).await.unwrap();
+
+        let relayed = next_of(&mut second, id::PLAYER_DEATH_V2).await;
+        assert_eq!(
+            relayed.payload[0], first_slot,
+            "a death names the player who died"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_player_that_died_comes_back_with_full_life() {
+        let world = Arc::new(World::empty(420, 300, "Revive"));
+        let port = serving(world, Duration::from_secs(60)).await;
+
+        let (mut first, first_slot, _) = play(port, "Ana").await;
+        let (mut second, _, _) = play(port, "Beto").await;
+        drain(&mut first).await;
+        drain(&mut second).await;
+
+        let mut death = PacketWriter::new(id::PLAYER_DEATH_V2);
+        death.u8(first_slot);
+        death.string("Ana");
+        death.string("");
+        death.i16(100).u8(1).bool(false);
+        first.write_all(&death.finish().unwrap()).await.unwrap();
+        next_of(&mut second, id::PLAYER_DEATH_V2).await;
+
+        // The client says it is back in the world with another packet 12.
+        let mut spawn = spawn_frame();
+        spawn[3] = first_slot;
+        first.write_all(&spawn).await.unwrap();
+
+        let health = next_of(&mut second, id::PLAYER_LIFE_MANA).await;
+        let health = PlayerHealth::decode(&health.payload).unwrap();
+        assert_eq!(health.player, first_slot);
+        assert_eq!(
+            health.life, START_LIFE,
+            "a respawn puts the slot back on its feet"
+        );
     }
 
     #[tokio::test]

@@ -10,24 +10,58 @@ y el siguiente paso concreto. Si no está aquí, no pasó.
 
 ## Ahora mismo (2027-01-01)
 
-**Hecho:** el servidor tiene jugadores. Un cliente recibe su slot (3), dice quién es (4), entra (12),
-y a partir de ahí se ve con los demás: presencia en los dos sentidos (14, 4, 16, 42), el movimiento
-de cada uno retransmitido (13, 14) con el byte de dueño corregido, el reloj (18) cada segundo, y la
-salida anunciada (14 con activo en falso). Si el servidor está lleno, el 2 lo dice con el número de
-plazas.
+**Hecho:** el servidor tiene jugadores y sabe de golpes y muertes. Un cliente recibe su plaza (3),
+dice quién es (4), entra (12), y a partir de ahí se ve con los demás: presencia en los dos sentidos
+(14, 4, 16, 42), movimiento, golpes y muerte retransmitidos (13, 14, 117, 118) con el byte de dueño
+corregido, el reloj (18) cada segundo y la salida anunciada. El que muere vuelve con la vida llena
+cuando reaparece.
 
-**En curso:** nada a medias. Árbol verde: `fmt`, `clippy -D warnings`, 414 tests de proto y 17 del
+**En curso:** nada a medias. Árbol verde: `fmt`, `clippy -D warnings`, 414 tests de proto y 19 del
 servidor, más el test contra el mundo real.
 
-**Entrega:** la rama está en `origin/chore/restaurar-base-mawrustia` desde `cd15375`; el token nuevo
-escribe, así que ya no hace falta la entrega por HTTP (queda por si acaso).
+**Entrega:** rama en `origin/chore/restaurar-base-mawrustia`, PR abierto como borrador.
 
 **Siguiente paso:** el mundo no está poblado. Falta mandar los NPCs y los objetos del mundo en el
-flujo de entrada (21/22/23) antes del 49, el censo de corrupción/carmesí/sagrado, las casas de los
-NPCs y los estandartes. Sin eso el mundo se ve vacío y el menú de vivienda está en blanco.
+flujo de entrada (23 y 21/22) antes del 49, el censo de corrupción/carmesí/sagrado, las casas de los
+NPCs y los estandartes. El modelo del mundo hoy solo guarda tiles, cofres y letreros, así que hay que
+leer los NPCs del `.wld` primero.
 
 **Pendiente de decisión:** si esto sigue (reescritura) o si se continúa el servidor completo del
 PR #1. Ver `ESTADO.md`.
+
+---
+
+## 2027-01-01 - Golpes, muerte y reaparición
+
+### Hecho
+
+- **117 `PlayerHurtV2` y 118 `PlayerDeathV2`** se retransmiten con el byte de dueño corregido. Los
+  dos nombran al jugador en su primer byte, así que la misma corrección sirve para ambos. El daño no
+  se simula: se retransmite, que es lo que hace vanilla en un servidor dedicado.
+- **La muerte deja la plaza en cero** hasta que el cliente manda otro 12. Al reaparecer se le
+  devuelve la vida al máximo, y los demás lo ven porque la presencia que se les manda lleva el 16 con
+  la vida ya restaurada. Sin eso, todo lo que pregunte si alguien está vivo lo ignora para siempre.
+
+### Verificado
+
+- `cargo test --workspace`: 414 de proto y 19 del servidor, 0 fallos.
+- `clippy -D warnings` y `fmt --check`: limpios.
+- Dos clientes contra el mundo real:
+
+```
+Beto recibio: [14, 4, 16, 42, 139, 117, 118, 18]
+ok: golpe y muerte con el duenio correcto
+Beto recibio tras la reaparicion: [14, 4, 16, 42, 12]
+ok: Ana vuelve con 100/100 de vida
+```
+
+### Lo que esto todavía no hace
+
+- No hay combate simulado: si el cliente no manda el daño, el servidor no lo inventa. Los NPCs y los
+  proyectiles tampoco pegan, porque no hay NPCs.
+- No hay inventario, ni cofres, ni colocación de tiles, ni guardado.
+- Un cliente que manda paquetes de juego antes de su 12 no se rechaza: se ignoran o se retransmiten.
+  Vanilla lo patea (`handshake_allows`); aquí falta ese portero.
 
 ---
 
